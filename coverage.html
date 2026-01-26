@@ -289,7 +289,7 @@
 				
 				<option value="file116">cogentcore.org/lab/patterns/rows.go (78.0%)</option>
 				
-				<option value="file117">cogentcore.org/lab/physics/body.go (59.1%)</option>
+				<option value="file117">cogentcore.org/lab/physics/body.go (72.7%)</option>
 				
 				<option value="file118">cogentcore.org/lab/physics/builder/body.go (25.0%)</option>
 				
@@ -307,9 +307,9 @@
 				
 				<option value="file125">cogentcore.org/lab/physics/builder/world.go (73.9%)</option>
 				
-				<option value="file126">cogentcore.org/lab/physics/config.go (83.9%)</option>
+				<option value="file126">cogentcore.org/lab/physics/config.go (89.3%)</option>
 				
-				<option value="file127">cogentcore.org/lab/physics/contact.go (11.0%)</option>
+				<option value="file127">cogentcore.org/lab/physics/contact.go (34.5%)</option>
 				
 				<option value="file128">cogentcore.org/lab/physics/control.go (54.5%)</option>
 				
@@ -333,7 +333,7 @@
 				
 				<option value="file138">cogentcore.org/lab/physics/gosl.go (37.7%)</option>
 				
-				<option value="file139">cogentcore.org/lab/physics/joint.go (74.4%)</option>
+				<option value="file139">cogentcore.org/lab/physics/joint.go (81.2%)</option>
 				
 				<option value="file140">cogentcore.org/lab/physics/model.go (81.4%)</option>
 				
@@ -353,17 +353,17 @@
 				
 				<option value="file148">cogentcore.org/lab/physics/phyxyz/typegen.go (0.0%)</option>
 				
-				<option value="file149">cogentcore.org/lab/physics/shapecollide.go (39.8%)</option>
+				<option value="file149">cogentcore.org/lab/physics/shapecollide.go (52.0%)</option>
 				
-				<option value="file150">cogentcore.org/lab/physics/shapegeom.go (4.9%)</option>
+				<option value="file150">cogentcore.org/lab/physics/shapegeom.go (42.6%)</option>
 				
-				<option value="file151">cogentcore.org/lab/physics/shapes.go (18.5%)</option>
+				<option value="file151">cogentcore.org/lab/physics/shapes.go (24.6%)</option>
 				
 				<option value="file152">cogentcore.org/lab/physics/step.go (82.0%)</option>
 				
-				<option value="file153">cogentcore.org/lab/physics/step_body.go (87.1%)</option>
+				<option value="file153">cogentcore.org/lab/physics/step_body.go (91.4%)</option>
 				
-				<option value="file154">cogentcore.org/lab/physics/step_joint.go (73.9%)</option>
+				<option value="file154">cogentcore.org/lab/physics/step_joint.go (85.6%)</option>
 				
 				<option value="file155">cogentcore.org/lab/plot/axis.go (61.4%)</option>
 				
@@ -29344,8 +29344,8 @@ func (jd *Joint) AddTargetPos(dof int32, pos, stiff float32) <span class="cov0" 
 // which is enforced, and values near the edge can be unstable at higher
 // stiffness levels.
 func (jd *Joint) SetTargetAngle(dof int32, angDeg, stiff float32) <span class="cov0" title="0">{
-        // pos := math32.WrapPi(math32.DegToRad(angDeg))
-        pos := math32.DegToRad(angDeg)
+        pos := math32.WrapPi(math32.DegToRad(angDeg))
+        // pos := math32.DegToRad(angDeg)
         d := jd.DoF(int(dof))
         d.Current.Pos = pos
         d.Current.Stiff = stiff
@@ -29361,8 +29361,8 @@ func (jd *Joint) SetTargetAngle(dof int32, angDeg, stiff float32) <span class="c
 // stiffness levels.
 func (jd *Joint) AddTargetAngle(dof int32, angDeg, stiff float32) <span class="cov0" title="0">{
         d := jd.DoF(int(dof))
-        // d.Current.Pos = math32.WrapPi(d.Current.Pos + math32.DegToRad(angDeg))
-        d.Current.Pos = d.Current.Pos + math32.DegToRad(angDeg)
+        d.Current.Pos = math32.WrapPi(d.Current.Pos + math32.DegToRad(angDeg))
+        // d.Current.Pos = d.Current.Pos + math32.DegToRad(angDeg)
         d.Current.Stiff = stiff
         physics.SetJointTargetPos(jd.JointIndex, dof, d.Current.Pos, stiff)
 }</span>
@@ -32498,6 +32498,9 @@ func (ev *Env) MakeModel(sc *xyz.Scene) <span class="cov0" title="0">{
         // params.ControlDt = 0.1
         params.Dt = 0.001
         params.SubSteps = 1
+        params.Gravity.Y = 0 // note: critical to not have gravity for full rotation
+        // https://github.com/cogentcore/lab/issues/47
+
         // params.MaxForce = 1.0e3
         // params.AngularDamping = 0.5
         // params.SubSteps = 1
@@ -32662,13 +32665,15 @@ func (ev *Env) MakeEmer(wl *builder.World, em *Emer, name string) <span class="c
         obj := wl.NewObject()
         em.Obj = obj
         sc := ev.Physics.Scene
-        emr := obj.NewDynamicSkin(sc, name+"_body", physics.Box, "purple", mass, math32.Vec3(hw, hh, hd), math32.Vec3(0, hh, 0), rot)
+        off := float32(0.01) // note: critical to float slightly off the plane!
+        // otherwise, this is where the problems in rotation come in.
+        emr := obj.NewDynamicSkin(sc, name+"_body", physics.Box, "purple", mass, math32.Vec3(hw, hh, hd), math32.Vec3(0, hh+off, 0), rot)
         // body := physics.NewCapsule(emr, "body", math32.Vec3(0, hh, 0), hh, hw)
         // body := physics.NewCylinder(emr, "body", math32.Vec3(0, hh, 0), hh, hw)
         em.XZ = obj.NewJointPlaneXZ(nil, emr, math32.Vec3(0, 0, 0), math32.Vec3(0, -hh, 0))
         // emr.Group = 0 // no collide (temporary)
 
-        headPos := math32.Vec3(0, 2*hh+headsz, 0)
+        headPos := math32.Vec3(0, 2*hh+headsz+off, 0)
         head := obj.NewDynamicSkin(sc, name+"_head", physics.Box, "tan", mass*.1, math32.Vec3(headsz, headsz, headsz), headPos, rot)
         // head.Group = 0
         hdsk := head.Skin
@@ -36363,7 +36368,7 @@ func SphereSDF(center math32.Vector3, radius float32, p math32.Vector3) float32 
         return slmath.Length3(p.Sub(center)) - radius
 }</span>
 
-func BoxSDF(upper, p math32.Vector3) float32 <span class="cov0" title="0">{
+func BoxSDF(upper, p math32.Vector3) float32 <span class="cov8" title="1">{
         // adapted from https://www.iquilezles.org/www/articles/distfunctions/distfunctions.htm
         qx := math32.Abs(p.X) - upper.X
         qy := math32.Abs(p.Y) - upper.Y
@@ -36372,13 +36377,13 @@ func BoxSDF(upper, p math32.Vector3) float32 <span class="cov0" title="0">{
         return slmath.Length3(e) + min(max(qx, max(qy, qz)), 0.0)
 }</span>
 
-func BoxSDFGrad(upper, p math32.Vector3) math32.Vector3 <span class="cov0" title="0">{
+func BoxSDFGrad(upper, p math32.Vector3) math32.Vector3 <span class="cov8" title="1">{
         qx := math32.Abs(p.X) - upper.X
         qy := math32.Abs(p.Y) - upper.Y
         qz := math32.Abs(p.Z) - upper.Z
 
         // exterior case
-        if qx &gt; 0.0 || qy &gt; 0.0 || qz &gt; 0.0 </span><span class="cov0" title="0">{
+        if qx &gt; 0.0 || qy &gt; 0.0 || qz &gt; 0.0 </span><span class="cov8" title="1">{
                 x := math32.Clamp(p.X, -upper.X, upper.X)
                 y := math32.Clamp(p.Y, -upper.Y, upper.Y)
                 z := math32.Clamp(p.Z, -upper.Z, upper.Z)
@@ -36458,7 +36463,7 @@ func ClosestPointLineSegment(a, b, pt math32.Vector3) math32.Vector3 <span class
 }</span>
 
 // closest point to box surface
-func ClosestPointBox(upper, pt math32.Vector3) math32.Vector3 <span class="cov0" title="0">{
+func ClosestPointBox(upper, pt math32.Vector3) math32.Vector3 <span class="cov8" title="1">{
         x := math32.Clamp(pt.X, -upper.X, upper.X)
         y := math32.Clamp(pt.Y, -upper.Y, upper.Y)
         z := math32.Clamp(pt.Z, -upper.Z, upper.Z)
@@ -36476,7 +36481,7 @@ func ClosestPointBox(upper, pt math32.Vector3) math32.Vector3 <span class="cov0"
                         z = math32.Sign(pt.Z) * upper.Z
                 }</span>
         }
-        <span class="cov0" title="0">return math32.Vec3(x, y, z)</span>
+        <span class="cov8" title="1">return math32.Vec3(x, y, z)</span>
 }
 
 // box vertex numbering:
@@ -36489,7 +36494,7 @@ func ClosestPointBox(upper, pt math32.Vector3) math32.Vector3 <span class="cov0"
 //          0---1
 //
 // get the vertex of the box given its ID (0-7)
-func BoxVertex(ptId int32, upper math32.Vector3) math32.Vector3 <span class="cov0" title="0">{
+func BoxVertex(ptId int32, upper math32.Vector3) math32.Vector3 <span class="cov8" title="1">{
         sign_x := float32(ptId%2)*2.0 - 1.0
         sign_y := float32((ptId/2)%2)*2.0 - 1.0
         sign_z := float32((ptId/4)%2)*2.0 - 1.0
@@ -36497,15 +36502,15 @@ func BoxVertex(ptId int32, upper math32.Vector3) math32.Vector3 <span class="cov
 }</span>
 
 // get the edge of the box given its ID (0-11)
-func BoxEdge(edgeId int32, upper math32.Vector3, edge0, edge1 *math32.Vector3) <span class="cov0" title="0">{
+func BoxEdge(edgeId int32, upper math32.Vector3, edge0, edge1 *math32.Vector3) <span class="cov8" title="1">{
         eid := edgeId
-        if eid &lt; 4 </span><span class="cov0" title="0">{
+        if eid &lt; 4 </span><span class="cov8" title="1">{
                 // edges along x: 0-1, 2-3, 4-5, 6-7
                 i := eid * 2
                 j := i + 1
                 *edge0 = BoxVertex(i, upper)
                 *edge1 = BoxVertex(j, upper)
-        }</span> else<span class="cov0" title="0"> if eid &lt; 8 </span><span class="cov0" title="0">{
+        }</span> else<span class="cov8" title="1"> if eid &lt; 8 </span><span class="cov8" title="1">{
                 // edges along y: 0-2, 1-3, 4-6, 5-7
                 eid -= 4
                 i := eid%2 + eid // 2 * 4
@@ -36514,7 +36519,7 @@ func BoxEdge(edgeId int32, upper math32.Vector3, edge0, edge1 *math32.Vector3) <
                 *edge1 = BoxVertex(j, upper)
         }</span>
         // edges along z: 0-4, 1-5, 2-6, 3-7
-        <span class="cov0" title="0">eid -= 8
+        <span class="cov8" title="1">eid -= 8
         i := eid
         j := i + 4
         *edge0 = BoxVertex(i, upper)
@@ -36538,7 +36543,7 @@ func PlaneEdge(edgeId int32, width, length float32, edge0, edge1 *math32.Vector3
 }
 
 // find point on edge closest to box, return its barycentric edge coordinate
-func ClosestEdgeBox(upper, edgeA, edgeB math32.Vector3, maxIter int32) float32 <span class="cov0" title="0">{
+func ClosestEdgeBox(upper, edgeA, edgeB math32.Vector3, maxIter int32) float32 <span class="cov8" title="1">{
         // Golden-section search
         a := float32(0.0)
         b := float32(1.0)
@@ -36552,8 +36557,8 @@ func ClosestEdgeBox(upper, edgeA, edgeB math32.Vector3, maxIter int32) float32 <
         query = edgeA.MulScalar(1.0 - d).Add(edgeB.MulScalar(d))
         yd := BoxSDF(upper, query)
 
-        for range maxIter </span><span class="cov0" title="0">{
-                if yc &lt; yd </span><span class="cov0" title="0">{ // yc &gt; yd to find the maximum
+        for range maxIter </span><span class="cov8" title="1">{
+                if yc &lt; yd </span><span class="cov8" title="1">{ // yc &gt; yd to find the maximum
                         b = d
                         d = c
                         yd = yc
@@ -36561,7 +36566,7 @@ func ClosestEdgeBox(upper, edgeA, edgeB math32.Vector3, maxIter int32) float32 <
                         c = a + invphi2*h
                         query = edgeA.MulScalar(1.0 - c).Add(edgeB.MulScalar(c))
                         yc = BoxSDF(upper, query)
-                }</span> else<span class="cov0" title="0"> {
+                }</span> else<span class="cov8" title="1"> {
                         a = c
                         c = d
                         yc = yd
@@ -36572,10 +36577,10 @@ func ClosestEdgeBox(upper, edgeA, edgeB math32.Vector3, maxIter int32) float32 <
                 }</span>
         }
 
-        <span class="cov0" title="0">if yc &lt; yd </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if yc &lt; yd </span><span class="cov8" title="1">{
                 return 0.5 * (a + d)
         }</span>
-        <span class="cov0" title="0">return 0.5 * (c + b)</span>
+        <span class="cov8" title="1">return 0.5 * (c + b)</span>
 }
 
 // find point on edge closest to plane, return its barycentric edge coordinate
@@ -36733,7 +36738,7 @@ const (
 // for given pair of shapes. a &lt;= b ordering. returns from a to b,
 // ba is from b to a (mostly 0).
 // infPlane means that a is a Plane and it is infinite (size = 0).
-func ShapePairContacts(a, b Shapes, infPlane bool, ba *int32) int32 <span class="cov0" title="0">{
+func ShapePairContacts(a, b Shapes, infPlane bool, ba *int32) int32 <span class="cov8" title="1">{
         *ba = 0
         switch a </span>{
         case Plane:<span class="cov0" title="0">
@@ -36772,7 +36777,7 @@ func ShapePairContacts(a, b Shapes, infPlane bool, ba *int32) int32 <span class=
                 }
         case Cylinder:<span class="cov0" title="0">
                 return 0</span> // no box collisions!
-        case Box:<span class="cov0" title="0">
+        case Box:<span class="cov8" title="1">
                 *ba = 12
                 return 12</span>
         default:<span class="cov0" title="0"> // note: Cone has no collision points!
