@@ -289,7 +289,7 @@
 				
 				<option value="file116">cogentcore.org/lab/patterns/rows.go (78.0%)</option>
 				
-				<option value="file117">cogentcore.org/lab/physics/body.go (0.0%)</option>
+				<option value="file117">cogentcore.org/lab/physics/body.go (59.1%)</option>
 				
 				<option value="file118">cogentcore.org/lab/physics/builder/body.go (25.0%)</option>
 				
@@ -307,13 +307,13 @@
 				
 				<option value="file125">cogentcore.org/lab/physics/builder/world.go (73.9%)</option>
 				
-				<option value="file126">cogentcore.org/lab/physics/config.go (0.0%)</option>
+				<option value="file126">cogentcore.org/lab/physics/config.go (83.9%)</option>
 				
-				<option value="file127">cogentcore.org/lab/physics/contact.go (0.0%)</option>
+				<option value="file127">cogentcore.org/lab/physics/contact.go (11.0%)</option>
 				
-				<option value="file128">cogentcore.org/lab/physics/control.go (0.0%)</option>
+				<option value="file128">cogentcore.org/lab/physics/control.go (54.5%)</option>
 				
-				<option value="file129">cogentcore.org/lab/physics/dynamics.go (0.0%)</option>
+				<option value="file129">cogentcore.org/lab/physics/dynamics.go (69.3%)</option>
 				
 				<option value="file130">cogentcore.org/lab/physics/enumgen.go (0.0%)</option>
 				
@@ -331,13 +331,13 @@
 				
 				<option value="file137">cogentcore.org/lab/physics/examples/virtroom/virtroom/main.go (0.0%)</option>
 				
-				<option value="file138">cogentcore.org/lab/physics/gosl.go (0.0%)</option>
+				<option value="file138">cogentcore.org/lab/physics/gosl.go (37.7%)</option>
 				
-				<option value="file139">cogentcore.org/lab/physics/joint.go (0.0%)</option>
+				<option value="file139">cogentcore.org/lab/physics/joint.go (74.4%)</option>
 				
-				<option value="file140">cogentcore.org/lab/physics/model.go (0.0%)</option>
+				<option value="file140">cogentcore.org/lab/physics/model.go (81.4%)</option>
 				
-				<option value="file141">cogentcore.org/lab/physics/params.go (0.0%)</option>
+				<option value="file141">cogentcore.org/lab/physics/params.go (90.0%)</option>
 				
 				<option value="file142">cogentcore.org/lab/physics/phyxyz/camera.go (0.0%)</option>
 				
@@ -357,13 +357,13 @@
 				
 				<option value="file150">cogentcore.org/lab/physics/shapegeom.go (4.9%)</option>
 				
-				<option value="file151">cogentcore.org/lab/physics/shapes.go (0.0%)</option>
+				<option value="file151">cogentcore.org/lab/physics/shapes.go (18.5%)</option>
 				
-				<option value="file152">cogentcore.org/lab/physics/step.go (0.0%)</option>
+				<option value="file152">cogentcore.org/lab/physics/step.go (82.0%)</option>
 				
-				<option value="file153">cogentcore.org/lab/physics/step_body.go (0.0%)</option>
+				<option value="file153">cogentcore.org/lab/physics/step_body.go (87.1%)</option>
 				
-				<option value="file154">cogentcore.org/lab/physics/step_joint.go (0.0%)</option>
+				<option value="file154">cogentcore.org/lab/physics/step_joint.go (73.9%)</option>
 				
 				<option value="file155">cogentcore.org/lab/plot/axis.go (61.4%)</option>
 				
@@ -29344,7 +29344,8 @@ func (jd *Joint) AddTargetPos(dof int32, pos, stiff float32) <span class="cov0" 
 // which is enforced, and values near the edge can be unstable at higher
 // stiffness levels.
 func (jd *Joint) SetTargetAngle(dof int32, angDeg, stiff float32) <span class="cov0" title="0">{
-        pos := math32.WrapPi(math32.DegToRad(angDeg))
+        // pos := math32.WrapPi(math32.DegToRad(angDeg))
+        pos := math32.DegToRad(angDeg)
         d := jd.DoF(int(dof))
         d.Current.Pos = pos
         d.Current.Stiff = stiff
@@ -29360,7 +29361,8 @@ func (jd *Joint) SetTargetAngle(dof int32, angDeg, stiff float32) <span class="c
 // stiffness levels.
 func (jd *Joint) AddTargetAngle(dof int32, angDeg, stiff float32) <span class="cov0" title="0">{
         d := jd.DoF(int(dof))
-        d.Current.Pos = math32.WrapPi(d.Current.Pos + math32.DegToRad(angDeg))
+        // d.Current.Pos = math32.WrapPi(d.Current.Pos + math32.DegToRad(angDeg))
+        d.Current.Pos = d.Current.Pos + math32.DegToRad(angDeg)
         d.Current.Stiff = stiff
         physics.SetJointTargetPos(jd.JointIndex, dof, d.Current.Pos, stiff)
 }</span>
@@ -32933,24 +32935,24 @@ var TensorStrides tensor.Uint32
 // GPUInit initializes the GPU compute system,
 // configuring system(s), variables and kernels.
 // It is safe to call multiple times: detects if already run.
-func GPUInit() <span class="cov0" title="0">{
-        if GPUInitialized </span><span class="cov0" title="0">{
+func GPUInit() <span class="cov8" title="1">{
+        if GPUInitialized </span><span class="cov8" title="1">{
                 return
         }</span>
-        <span class="cov0" title="0">GPUInitialized = true
-        if ComputeGPU == nil </span><span class="cov0" title="0">{ // set prior to this call to use an external
+        <span class="cov8" title="1">GPUInitialized = true
+        if ComputeGPU == nil </span><span class="cov8" title="1">{ // set prior to this call to use an external
                 ComputeGPU = gpu.NewComputeGPU()
         }</span> else<span class="cov0" title="0"> {
                 BorrowedGPU = true
         }</span>
-        <span class="cov0" title="0">gp := ComputeGPU
+        <span class="cov8" title="1">gp := ComputeGPU
         
         _ = fmt.Sprintf("%g",math.NaN()) // keep imports happy
-        </span><span class="cov0" title="0">{
+        </span><span class="cov8" title="1">{
                 sy := gpu.NewComputeSystem(gp, "Default")
                 GPUSystem = sy
                 vars := sy.Vars()
-                </span><span class="cov0" title="0">{
+                </span><span class="cov8" title="1">{
                         sgp := vars.AddGroup(gpu.Storage, "Params")
                         var vr *gpu.Var
                         _ = vr
@@ -32959,7 +32961,7 @@ func GPUInit() <span class="cov0" title="0">{
                         vr = sgp.AddStruct("Params", int(unsafe.Sizeof(PhysicsParams{})), 1, gpu.ComputeShader)
                         sgp.SetNValues(1)
                 }</span>
-                <span class="cov0" title="0">{
+                <span class="cov8" title="1">{
                         sgp := vars.AddGroup(gpu.Storage, "Bodies")
                         var vr *gpu.Var
                         _ = vr
@@ -32971,7 +32973,7 @@ func GPUInit() <span class="cov0" title="0">{
                         vr = sgp.Add("BodyCollidePairs", gpu.Int32, 1, gpu.ComputeShader)
                         sgp.SetNValues(1)
                 }</span>
-                <span class="cov0" title="0">{
+                <span class="cov8" title="1">{
                         sgp := vars.AddGroup(gpu.Storage, "Dynamics")
                         var vr *gpu.Var
                         _ = vr
@@ -32982,14 +32984,14 @@ func GPUInit() <span class="cov0" title="0">{
                         vr = sgp.Add("Contacts", gpu.Float32, 1, gpu.ComputeShader)
                         sgp.SetNValues(1)
                 }</span>
-                <span class="cov0" title="0">{
+                <span class="cov8" title="1">{
                         sgp := vars.AddGroup(gpu.Storage, "Controls")
                         var vr *gpu.Var
                         _ = vr
                         vr = sgp.Add("JointControls", gpu.Float32, 1, gpu.ComputeShader)
                         sgp.SetNValues(1)
                 }</span>
-                <span class="cov0" title="0">var pl *gpu.ComputePipeline
+                <span class="cov8" title="1">var pl *gpu.ComputePipeline
                 pl = gpu.NewComputePipelineShaderFS(shaders, "shaders/CollisionBroad.wgsl", sy)
                 pl.AddVarUsed(0, "TensorStrides")
                 pl.AddVarUsed(1, "Bodies")
@@ -33090,10 +33092,10 @@ func GPURelease() <span class="cov0" title="0">{
 // MUST call RunDone (with optional vars to sync) after all Run calls.
 // Alternatively, a single-shot RunOneCollisionBroad call does Run and Done for a
 // single run-and-sync case.
-func RunCollisionBroad(n int) <span class="cov0" title="0">{
+func RunCollisionBroad(n int) <span class="cov8" title="1">{
         if UseGPU </span><span class="cov0" title="0">{
                 RunCollisionBroadGPU(n)
-        }</span> else<span class="cov0" title="0"> {
+        }</span> else<span class="cov8" title="1"> {
                 RunCollisionBroadCPU(n)
         }</span>
 }
@@ -33107,7 +33109,7 @@ func RunCollisionBroadGPU(n int) <span class="cov0" title="0">{
 }</span>
 
 // RunCollisionBroadCPU runs the CollisionBroad kernel on the CPU.
-func RunCollisionBroadCPU(n int) <span class="cov0" title="0">{
+func RunCollisionBroadCPU(n int) <span class="cov8" title="1">{
         gpu.VectorizeFunc(0, n, CollisionBroad)
 }</span>
 
@@ -33132,10 +33134,10 @@ func RunOneCollisionBroad(n int, syncVars ...GPUVars) <span class="cov0" title="
 // MUST call RunDone (with optional vars to sync) after all Run calls.
 // Alternatively, a single-shot RunOneCollisionNarrow call does Run and Done for a
 // single run-and-sync case.
-func RunCollisionNarrow(n int) <span class="cov0" title="0">{
+func RunCollisionNarrow(n int) <span class="cov8" title="1">{
         if UseGPU </span><span class="cov0" title="0">{
                 RunCollisionNarrowGPU(n)
-        }</span> else<span class="cov0" title="0"> {
+        }</span> else<span class="cov8" title="1"> {
                 RunCollisionNarrowCPU(n)
         }</span>
 }
@@ -33149,7 +33151,7 @@ func RunCollisionNarrowGPU(n int) <span class="cov0" title="0">{
 }</span>
 
 // RunCollisionNarrowCPU runs the CollisionNarrow kernel on the CPU.
-func RunCollisionNarrowCPU(n int) <span class="cov0" title="0">{
+func RunCollisionNarrowCPU(n int) <span class="cov8" title="1">{
         gpu.VectorizeFunc(0, n, CollisionNarrow)
 }</span>
 
@@ -33216,10 +33218,10 @@ func RunOneDynamicsCurToNext(n int, syncVars ...GPUVars) <span class="cov0" titl
 // MUST call RunDone (with optional vars to sync) after all Run calls.
 // Alternatively, a single-shot RunOneForcesFromJoints call does Run and Done for a
 // single run-and-sync case.
-func RunForcesFromJoints(n int) <span class="cov0" title="0">{
+func RunForcesFromJoints(n int) <span class="cov8" title="1">{
         if UseGPU </span><span class="cov0" title="0">{
                 RunForcesFromJointsGPU(n)
-        }</span> else<span class="cov0" title="0"> {
+        }</span> else<span class="cov8" title="1"> {
                 RunForcesFromJointsCPU(n)
         }</span>
 }
@@ -33233,7 +33235,7 @@ func RunForcesFromJointsGPU(n int) <span class="cov0" title="0">{
 }</span>
 
 // RunForcesFromJointsCPU runs the ForcesFromJoints kernel on the CPU.
-func RunForcesFromJointsCPU(n int) <span class="cov0" title="0">{
+func RunForcesFromJointsCPU(n int) <span class="cov8" title="1">{
         gpu.VectorizeFunc(0, n, ForcesFromJoints)
 }</span>
 
@@ -33258,10 +33260,10 @@ func RunOneForcesFromJoints(n int, syncVars ...GPUVars) <span class="cov0" title
 // MUST call RunDone (with optional vars to sync) after all Run calls.
 // Alternatively, a single-shot RunOneInitDynamics call does Run and Done for a
 // single run-and-sync case.
-func RunInitDynamics(n int) <span class="cov0" title="0">{
+func RunInitDynamics(n int) <span class="cov8" title="1">{
         if UseGPU </span><span class="cov0" title="0">{
                 RunInitDynamicsGPU(n)
-        }</span> else<span class="cov0" title="0"> {
+        }</span> else<span class="cov8" title="1"> {
                 RunInitDynamicsCPU(n)
         }</span>
 }
@@ -33275,7 +33277,7 @@ func RunInitDynamicsGPU(n int) <span class="cov0" title="0">{
 }</span>
 
 // RunInitDynamicsCPU runs the InitDynamics kernel on the CPU.
-func RunInitDynamicsCPU(n int) <span class="cov0" title="0">{
+func RunInitDynamicsCPU(n int) <span class="cov8" title="1">{
         gpu.VectorizeFunc(0, n, InitDynamics)
 }</span>
 
@@ -33300,10 +33302,10 @@ func RunOneInitDynamics(n int, syncVars ...GPUVars) <span class="cov0" title="0"
 // MUST call RunDone (with optional vars to sync) after all Run calls.
 // Alternatively, a single-shot RunOneStepBodyContactDeltas call does Run and Done for a
 // single run-and-sync case.
-func RunStepBodyContactDeltas(n int) <span class="cov0" title="0">{
+func RunStepBodyContactDeltas(n int) <span class="cov8" title="1">{
         if UseGPU </span><span class="cov0" title="0">{
                 RunStepBodyContactDeltasGPU(n)
-        }</span> else<span class="cov0" title="0"> {
+        }</span> else<span class="cov8" title="1"> {
                 RunStepBodyContactDeltasCPU(n)
         }</span>
 }
@@ -33317,7 +33319,7 @@ func RunStepBodyContactDeltasGPU(n int) <span class="cov0" title="0">{
 }</span>
 
 // RunStepBodyContactDeltasCPU runs the StepBodyContactDeltas kernel on the CPU.
-func RunStepBodyContactDeltasCPU(n int) <span class="cov0" title="0">{
+func RunStepBodyContactDeltasCPU(n int) <span class="cov8" title="1">{
         gpu.VectorizeFunc(0, n, StepBodyContactDeltas)
 }</span>
 
@@ -33384,10 +33386,10 @@ func RunOneStepBodyContacts(n int, syncVars ...GPUVars) <span class="cov0" title
 // MUST call RunDone (with optional vars to sync) after all Run calls.
 // Alternatively, a single-shot RunOneStepInit call does Run and Done for a
 // single run-and-sync case.
-func RunStepInit(n int) <span class="cov0" title="0">{
+func RunStepInit(n int) <span class="cov8" title="1">{
         if UseGPU </span><span class="cov0" title="0">{
                 RunStepInitGPU(n)
-        }</span> else<span class="cov0" title="0"> {
+        }</span> else<span class="cov8" title="1"> {
                 RunStepInitCPU(n)
         }</span>
 }
@@ -33401,7 +33403,7 @@ func RunStepInitGPU(n int) <span class="cov0" title="0">{
 }</span>
 
 // RunStepInitCPU runs the StepInit kernel on the CPU.
-func RunStepInitCPU(n int) <span class="cov0" title="0">{
+func RunStepInitCPU(n int) <span class="cov8" title="1">{
         gpu.VectorizeFunc(0, n, StepInit)
 }</span>
 
@@ -33426,10 +33428,10 @@ func RunOneStepInit(n int, syncVars ...GPUVars) <span class="cov0" title="0">{
 // MUST call RunDone (with optional vars to sync) after all Run calls.
 // Alternatively, a single-shot RunOneStepIntegrateBodies call does Run and Done for a
 // single run-and-sync case.
-func RunStepIntegrateBodies(n int) <span class="cov0" title="0">{
+func RunStepIntegrateBodies(n int) <span class="cov8" title="1">{
         if UseGPU </span><span class="cov0" title="0">{
                 RunStepIntegrateBodiesGPU(n)
-        }</span> else<span class="cov0" title="0"> {
+        }</span> else<span class="cov8" title="1"> {
                 RunStepIntegrateBodiesCPU(n)
         }</span>
 }
@@ -33443,7 +33445,7 @@ func RunStepIntegrateBodiesGPU(n int) <span class="cov0" title="0">{
 }</span>
 
 // RunStepIntegrateBodiesCPU runs the StepIntegrateBodies kernel on the CPU.
-func RunStepIntegrateBodiesCPU(n int) <span class="cov0" title="0">{
+func RunStepIntegrateBodiesCPU(n int) <span class="cov8" title="1">{
         gpu.VectorizeFunc(0, n, StepIntegrateBodies)
 }</span>
 
@@ -33468,10 +33470,10 @@ func RunOneStepIntegrateBodies(n int, syncVars ...GPUVars) <span class="cov0" ti
 // MUST call RunDone (with optional vars to sync) after all Run calls.
 // Alternatively, a single-shot RunOneStepJointForces call does Run and Done for a
 // single run-and-sync case.
-func RunStepJointForces(n int) <span class="cov0" title="0">{
+func RunStepJointForces(n int) <span class="cov8" title="1">{
         if UseGPU </span><span class="cov0" title="0">{
                 RunStepJointForcesGPU(n)
-        }</span> else<span class="cov0" title="0"> {
+        }</span> else<span class="cov8" title="1"> {
                 RunStepJointForcesCPU(n)
         }</span>
 }
@@ -33485,7 +33487,7 @@ func RunStepJointForcesGPU(n int) <span class="cov0" title="0">{
 }</span>
 
 // RunStepJointForcesCPU runs the StepJointForces kernel on the CPU.
-func RunStepJointForcesCPU(n int) <span class="cov0" title="0">{
+func RunStepJointForcesCPU(n int) <span class="cov8" title="1">{
         gpu.VectorizeFunc(0, n, StepJointForces)
 }</span>
 
@@ -33510,10 +33512,10 @@ func RunOneStepJointForces(n int, syncVars ...GPUVars) <span class="cov0" title=
 // MUST call RunDone (with optional vars to sync) after all Run calls.
 // Alternatively, a single-shot RunOneStepSolveJoints call does Run and Done for a
 // single run-and-sync case.
-func RunStepSolveJoints(n int) <span class="cov0" title="0">{
+func RunStepSolveJoints(n int) <span class="cov8" title="1">{
         if UseGPU </span><span class="cov0" title="0">{
                 RunStepSolveJointsGPU(n)
-        }</span> else<span class="cov0" title="0"> {
+        }</span> else<span class="cov8" title="1"> {
                 RunStepSolveJointsCPU(n)
         }</span>
 }
@@ -33527,7 +33529,7 @@ func RunStepSolveJointsGPU(n int) <span class="cov0" title="0">{
 }</span>
 
 // RunStepSolveJointsCPU runs the StepSolveJoints kernel on the CPU.
-func RunStepSolveJointsCPU(n int) <span class="cov0" title="0">{
+func RunStepSolveJointsCPU(n int) <span class="cov8" title="1">{
         gpu.VectorizeFunc(0, n, StepSolveJoints)
 }</span>
 
@@ -33550,8 +33552,8 @@ func RunOneStepSolveJoints(n int, syncVars ...GPUVars) <span class="cov0" title=
 // to synchronize the given variables back from the GPU to the CPU.
 // After this function completes, the GPU results will be available in 
 // the specified variables.
-func RunDone(syncVars ...GPUVars) <span class="cov0" title="0">{
-        if !UseGPU </span><span class="cov0" title="0">{
+func RunDone(syncVars ...GPUVars) <span class="cov8" title="1">{
+        if !UseGPU </span><span class="cov8" title="1">{
                 return
         }</span>
         <span class="cov0" title="0">sy := GPUSystem
@@ -33562,8 +33564,8 @@ func RunDone(syncVars ...GPUVars) <span class="cov0" title="0">{
 }
 
 // ToGPU copies given variables to the GPU for the system.
-func ToGPU(vars ...GPUVars) <span class="cov0" title="0">{
-        if !UseGPU </span><span class="cov0" title="0">{
+func ToGPU(vars ...GPUVars) <span class="cov8" title="1">{
+        if !UseGPU </span><span class="cov8" title="1">{
                 return
         }</span>
         <span class="cov0" title="0">sy := GPUSystem
@@ -33624,8 +33626,8 @@ func RunGPUSync() <span class="cov0" title="0">{
 }
 
 // ToGPUTensorStrides gets tensor strides and starts copying to the GPU.
-func ToGPUTensorStrides() <span class="cov0" title="0">{
-        if !UseGPU </span><span class="cov0" title="0">{
+func ToGPUTensorStrides() <span class="cov8" title="1">{
+        if !UseGPU </span><span class="cov8" title="1">{
                 return
         }</span>
         <span class="cov0" title="0">sy := GPUSystem
@@ -33773,7 +33775,7 @@ func SyncFromGPU(vars ...GPUVars) <span class="cov0" title="0">{
 // GetParams returns a pointer to the given global variable: 
 // [Params] []PhysicsParams at given index. This directly processed in the GPU code,
 // so this function call is an equivalent for the CPU.
-func GetParams(idx uint32) *PhysicsParams <span class="cov0" title="0">{
+func GetParams(idx uint32) *PhysicsParams <span class="cov8" title="1">{
         return &amp;Params[idx]
 }</span>
 </pre>
@@ -34757,7 +34759,7 @@ type PhysicsParams struct {
         Gravity slvec.Vector3
 }
 
-func (pr *PhysicsParams) Defaults() <span class="cov0" title="0">{
+func (pr *PhysicsParams) Defaults() <span class="cov8" title="1">{
         pr.Iterations = 1
         pr.Dt = 0.0001
         pr.SubSteps = 10
@@ -34783,7 +34785,7 @@ func (pr *PhysicsParams) Defaults() <span class="cov0" title="0">{
 }</span>
 
 // Reset resets the N's
-func (pr *PhysicsParams) Reset() <span class="cov0" title="0">{
+func (pr *PhysicsParams) Reset() <span class="cov8" title="1">{
         pr.BodiesN = 0
         pr.DynamicsN = 0
         pr.ObjectsN = 0
@@ -36782,7 +36784,7 @@ func ShapePairContacts(a, b Shapes, infPlane bool, ba *int32) int32 <span class=
 
 // Radius returns the shape radius for given size.
 // this is used for broad-phase collision.
-func (sh Shapes) Radius(sz math32.Vector3) float32 <span class="cov0" title="0">{
+func (sh Shapes) Radius(sz math32.Vector3) float32 <span class="cov8" title="1">{
         switch sh </span>{
         case Plane:<span class="cov0" title="0">
                 if sz.X &gt; 0 </span><span class="cov0" title="0">{
@@ -36795,7 +36797,7 @@ func (sh Shapes) Radius(sz math32.Vector3) float32 <span class="cov0" title="0">
                 return sz.Y</span> // full half-height
         case Cylinder:<span class="cov0" title="0">
                 return sz.X + sz.Y</span> // over-estimate for cylinder
-        case Box:<span class="cov0" title="0">
+        case Box:<span class="cov8" title="1">
                 return sz.Length()</span>
         }
         <span class="cov0" title="0">return 0</span>
@@ -36819,7 +36821,7 @@ func (sh Shapes) BBox(sz math32.Vector3) math32.Box3 <span class="cov0" title="0
 
 // Inertia returns the inertia tensor for solid shape of given size,
 // with uniform density and given mass.
-func (sh Shapes) Inertia(sz math32.Vector3, mass float32) math32.Matrix3 <span class="cov0" title="0">{
+func (sh Shapes) Inertia(sz math32.Vector3, mass float32) math32.Matrix3 <span class="cov8" title="1">{
         var inertia math32.Matrix3
         switch sh </span>{
         // todo: other shapes!!  see below.
@@ -36844,7 +36846,7 @@ func (sh Shapes) Inertia(sz math32.Vector3, mass float32) math32.Matrix3 <span c
                 ia := (1.0 / 12) * mass * (3*r*r + h*h)
                 ib := (1.0 / 2.0) * mass * r * r
                 inertia = math32.Mat3(ia, 0.0, 0.0, 0.0, ib, 0.0, 0.0, 0.0, ia)</span>
-        case Box:<span class="cov0" title="0">
+        case Box:<span class="cov8" title="1">
                 w := 2 * sz.X
                 h := 2 * sz.Y
                 d := 2 * sz.Z
@@ -36853,7 +36855,7 @@ func (sh Shapes) Inertia(sz math32.Vector3, mass float32) math32.Matrix3 <span c
                 ic := 1.0 / 12.0 * mass * (w*w + h*h)
                 inertia = math32.Mat3(ia, 0.0, 0.0, 0.0, ib, 0.0, 0.0, 0.0, ic)</span>
         }
-        <span class="cov0" title="0">return inertia</span>
+        <span class="cov8" title="1">return inertia</span>
 }
 
 /*
@@ -37754,7 +37756,7 @@ func StepSolveJoint(ji int32) {
                 relQ.W*invs,
                 relQ.X*(relQ.Z*relQ.X-relQ.W*relQ.Y)*invscube)
         grad0 = slmath.QuatMulScalar(grad0, 2.0/math32.Abs(qtwist.W))
-        //         # grad0 *= 2.0 / wp.sqrt(1.0-qtwist[0]*qtwist[0])        # derivative of asin(x) = 1/sqrt(1-x^2)
+        // grad0 *= 2.0 / wp.sqrt(1.0-qtwist[0]*qtwist[0])        // derivative of asin(x) = 1/sqrt(1-x^2)
 
         // rescale swing
         swing_sq := qswing.W * qswing.W
@@ -37849,9 +37851,6 @@ func StepSolveJoint(ji int32) {
                                 compliance = 1.0 / kd
 </span>                                damping = kd
                         }
-                        //        if ji == 0 &amp;&amp; dim == 1 {
-                        //                fmt.Println(targetPos, e, err)
-                        //        }
                 }
                 // lambdaIn := slmath.Dim3(lambdaPrev, dim)
                 lambdaIn := float32(0)
