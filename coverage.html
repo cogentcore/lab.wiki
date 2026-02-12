@@ -533,9 +533,9 @@
 				
 				<option value="file238">cogentcore.org/lab/tensorcore/gridstyle.go (87.5%)</option>
 				
-				<option value="file239">cogentcore.org/lab/tensorcore/table.go (47.7%)</option>
+				<option value="file239">cogentcore.org/lab/tensorcore/table.go (42.1%)</option>
 				
-				<option value="file240">cogentcore.org/lab/tensorcore/tensoreditor.go (63.2%)</option>
+				<option value="file240">cogentcore.org/lab/tensorcore/tensoreditor.go (48.9%)</option>
 				
 				<option value="file241">cogentcore.org/lab/tensorcore/tensorgrid.go (66.1%)</option>
 				
@@ -56938,6 +56938,7 @@ import (
         "cogentcore.org/core/styles"
         "cogentcore.org/core/styles/states"
         "cogentcore.org/core/styles/units"
+        "cogentcore.org/core/text/textpos"
         "cogentcore.org/core/tree"
         "cogentcore.org/lab/table"
         "cogentcore.org/lab/tensor"
@@ -57094,7 +57095,7 @@ func (tb *Table) UpdateMaxWidths() <span class="cov8" title="1">{
         <span class="cov8" title="1">if tb.SliceSize == 0 </span><span class="cov0" title="0">{
                 return
         }</span>
-        <span class="cov8" title="1">for fli := 0; fli &lt; tb.nCols; fli++ </span><span class="cov8" title="1">{
+        <span class="cov8" title="1">for fli := range tb.nCols </span><span class="cov8" title="1">{
                 tb.colMaxWidths[fli] = 0
                 col := tb.Table.Columns.Values[fli]
                 stsr, isstr := col.(*tensor.String)
@@ -57105,7 +57106,7 @@ func (tb *Table) UpdateMaxWidths() <span class="cov8" title="1">{
                 <span class="cov8" title="1">mxw := 0
                 nr := tb.Table.NumRows()
                 for r := range nr </span><span class="cov8" title="1">{
-                        sval := stsr.Values[tb.Table.RowIndex(r)]
+                        sval := stsr.StringRow(r, 0)
                         mxw = max(mxw, len(sval))
                 }</span>
                 <span class="cov8" title="1">tb.colMaxWidths[fli] = mxw</span>
@@ -57131,7 +57132,7 @@ func (tb *Table) MakeHeader(p *tree.Plan) <span class="cov8" title="1">{
                                         <span class="cov0" title="0">w.SetText("Index")</span>
                                 })
                         }
-                        <span class="cov8" title="1">for fli := 0; fli &lt; tb.nCols; fli++ </span><span class="cov8" title="1">{
+                        <span class="cov8" title="1">for fli := range tb.nCols </span><span class="cov8" title="1">{
                                 field := tb.Table.Columns.Keys[fli]
                                 tree.AddAt(p, "head-"+field, func(w *core.Button) </span><span class="cov8" title="1">{
                                         w.SetType(core.ButtonAction)
@@ -57194,7 +57195,7 @@ func (tb *Table) MakeRow(p *tree.Plan, i int) <span class="cov8" title="1">{
                 tb.MakeGridIndex(p, i, si, itxt, invis)
         }</span>
 
-        <span class="cov8" title="1">for fli := 0; fli &lt; tb.nCols; fli++ </span><span class="cov8" title="1">{
+        <span class="cov8" title="1">for fli := range tb.nCols </span><span class="cov8" title="1">{
                 col := tb.Table.Columns.Values[fli]
                 valnm := fmt.Sprintf("value-%v.%v", fli, itxt)
 
@@ -57336,7 +57337,7 @@ func (tb *Table) SortColumn(fldIndex int) <span class="cov0" title="0">{
         sgh := tb.SliceHeader()
         _, idxOff := tb.RowWidgetNs()
 
-        for fli := 0; fli &lt; tb.nCols; fli++ </span><span class="cov0" title="0">{
+        for fli := range tb.nCols </span><span class="cov0" title="0">{
                 hdr := sgh.Child(idxOff + fli).(*core.Button)
                 hdr.SetType(core.ButtonAction)
                 if fli == fldIndex </span><span class="cov0" title="0">{
@@ -57413,7 +57414,7 @@ func (tb *Table) SetSortFieldName(nm string) <span class="cov0" title="0">{
         }</span>
         <span class="cov0" title="0">spnm := strings.Split(nm, ":")
         got := false
-        for fli := 0; fli &lt; tb.nCols; fli++ </span><span class="cov0" title="0">{
+        for fli := range tb.nCols </span><span class="cov0" title="0">{
                 fld := tb.Table.Columns.Keys[fli]
                 if fld == spnm[0] </span><span class="cov0" title="0">{
                         got = true
@@ -57447,7 +57448,7 @@ func (tb *Table) RowFirstVisWidget(row int) (*core.WidgetBase, bool) <span class
                 return w, true
         }</span>
         <span class="cov0" title="0">ridx := nWidgPerRow * row
-        for fli := 0; fli &lt; tb.nCols; fli++ </span><span class="cov0" title="0">{
+        for fli := range tb.nCols </span><span class="cov0" title="0">{
                 w := lg.Child(ridx + idxOff + fli).(core.Widget).AsWidget()
                 if w.Geom.TotalBBox != (image.Rectangle{}) </span><span class="cov0" title="0">{
                         return w, true
@@ -57467,7 +57468,7 @@ func (tb *Table) RowGrabFocus(row int) *core.WidgetBase <span class="cov0" title
         ridx := nWidgPerRow * row
         lg := tb.ListGrid
         // first check if we already have focus
-        for fli := 0; fli &lt; tb.nCols; fli++ </span><span class="cov0" title="0">{
+        for fli := range tb.nCols </span><span class="cov0" title="0">{
                 w := lg.Child(ridx + idxOff + fli).(core.Widget).AsWidget()
                 if w.StateIs(states.Focused) || w.ContainsFocus() </span><span class="cov0" title="0">{
                         return w
@@ -57475,7 +57476,7 @@ func (tb *Table) RowGrabFocus(row int) *core.WidgetBase <span class="cov0" title
         }
         <span class="cov0" title="0">tb.InFocusGrab = true
         defer func() </span><span class="cov0" title="0">{ tb.InFocusGrab = false }</span>()
-        <span class="cov0" title="0">for fli := 0; fli &lt; tb.nCols; fli++ </span><span class="cov0" title="0">{
+        <span class="cov0" title="0">for fli := range tb.nCols </span><span class="cov0" title="0">{
                 w := lg.Child(ridx + idxOff + fli).(core.Widget).AsWidget()
                 if w.CanFocus() </span><span class="cov0" title="0">{
                         w.SetFocus()
@@ -57633,6 +57634,99 @@ func (tb *Table) PasteAtIndex(md mimedata.Mimes, idx int) <span class="cov0" tit
         tb.SelectIndexEvent(idx, events.SelectOne)
         tb.Update()</span>
 }
+
+//////// Search interface
+
+// TextRunes returns any text content associated with the widget, to be used
+// for Search for example. If this is nil, then it is excluded from search.
+func (tb *Table) TextRunes() []rune <span class="cov0" title="0">{
+        return nil
+}</span>
+
+// Search returns text search results for this widget, searching for
+// the find string with given case sensitivity. It is up to each widget
+// to define the meaning of the Region line, char values for the matches.
+// The bool return value indicates whether this widget handled the search,
+// thereby excluding further searching within the elements under it.
+func (tb *Table) Search(find string, useCase bool) ([]textpos.Match, bool) <span class="cov0" title="0">{
+        var results []textpos.Match
+        nr := tb.Table.NumRows()
+        for rw := range nr </span><span class="cov0" title="0">{
+                for fli := range tb.nCols </span><span class="cov0" title="0">{
+                        str := tb.Table.Columns.Values[fli].StringRow(rw, 0)
+                        m := core.SearchRunes([]rune(str), find, useCase)
+                        if len(m) == 0 </span><span class="cov0" title="0">{
+                                continue</span>
+                        }
+                        <span class="cov0" title="0">ln := rw*tb.nCols + fli
+                        for i := range m </span><span class="cov0" title="0">{
+                                m[i].Region.Start.Line = ln
+                                m[i].Region.End.Line = ln
+                        }</span>
+                        <span class="cov0" title="0">results = append(results, m...)</span>
+                }
+        }
+        <span class="cov0" title="0">return results, true</span>
+}
+
+// HighlightMatches does highlighting of the given matches within this widget,
+// where the matches are as returned from the Search method.
+// Passing a nil causes matches to be reset.
+// Any existing highlighting should always be reset first regardless.
+// The bool return value indicates whether this widget handled the search,
+// thereby excluding further searching within the elements under it.
+func (tb *Table) HighlightMatches(matches []textpos.Match) bool <span class="cov0" title="0">{
+        nWidgPerRow, idxOff := tb.RowWidgetNs()
+        lg := tb.ListGrid
+        for i := range tb.VisibleRows </span><span class="cov0" title="0">{
+                ridx := nWidgPerRow * i
+                for fli := range tb.nCols </span><span class="cov0" title="0">{
+                        w := lg.Child(ridx + idxOff + fli).(core.Widget)
+                        w.SelectMatch(matches, 0, core.SelectNoScroll, core.SelectReset)
+                        w.HighlightMatches(nil) // reset
+                }</span>
+        }
+        <span class="cov0" title="0">if matches == nil </span><span class="cov0" title="0">{
+                return true
+        }</span>
+        <span class="cov0" title="0">for _, m := range matches </span><span class="cov0" title="0">{
+                ln := m.Region.Start.Line
+                rw := ln / tb.nCols
+                if rw &lt; tb.StartIndex || rw &gt;= tb.StartIndex+tb.VisibleRows </span><span class="cov0" title="0">{
+                        continue</span>
+                }
+                <span class="cov0" title="0">ridx := nWidgPerRow * (rw - tb.StartIndex)
+                fli := ln % tb.nCols
+                w := lg.Child(ridx + idxOff + fli).(core.Widget)
+                w.HighlightMatches([]textpos.Match{m})</span>
+        }
+        <span class="cov0" title="0">return true</span>
+}
+
+// SelectMatch selects match at given index from among those returned
+// from the Search method. scroll = scroll widget into view.
+// reset = clear selection instead of selecting.
+func (tb *Table) SelectMatch(matches []textpos.Match, index int, scroll, reset bool) <span class="cov0" title="0">{
+        nWidgPerRow, idxOff := tb.RowWidgetNs()
+        match := matches[index]
+        lg := tb.ListGrid
+        ln := match.Region.Start.Line
+        rw := ln / tb.nCols
+        if rw &lt; tb.StartIndex || rw &gt;= tb.StartIndex+tb.VisibleRows </span><span class="cov0" title="0">{
+                if reset || !scroll </span><span class="cov0" title="0">{
+                        return
+                }</span>
+                <span class="cov0" title="0">tb.ScrollToIndex(rw)
+                tb.HighlightMatches(matches)</span>
+        }
+        <span class="cov0" title="0">if rw &lt; tb.StartIndex || rw &gt;= tb.StartIndex+tb.VisibleRows </span><span class="cov0" title="0">{ // shouldn't happen
+                return
+        }</span>
+        <span class="cov0" title="0">ridx := nWidgPerRow * (rw - tb.StartIndex)
+        fli := ln % tb.nCols
+        w := lg.Child(ridx + idxOff + fli).(core.Widget)
+        w.SelectMatch(matches, index, core.SelectNoScroll, reset)</span>
+}
 </pre>
 		
 		<pre class="file" id="file240" style="display: none">// Copyright (c) 2023, Cogent Core. All rights reserved.
@@ -57656,6 +57750,7 @@ import (
         "cogentcore.org/core/styles"
         "cogentcore.org/core/styles/states"
         "cogentcore.org/core/styles/units"
+        "cogentcore.org/core/text/textpos"
         "cogentcore.org/core/tree"
         "cogentcore.org/lab/tensor"
 )
@@ -57772,19 +57867,22 @@ func (tb *TensorEditor) UpdateMaxWidths() <span class="cov8" title="1">{
                 return
         }</span>
         <span class="cov8" title="1">_, isstr := tb.Tensor.(*tensor.String)
-        for fli := 0; fli &lt; tb.NCols; fli++ </span><span class="cov8" title="1">{
+        for fli := range tb.NCols </span><span class="cov8" title="1">{
                 tb.colMaxWidths[fli] = 0
                 if !isstr </span><span class="cov8" title="1">{
                         continue</span>
                 }
                 <span class="cov0" title="0">mxw := 0
-                // for _, ixi := range tb.Tensor.Indexes {
-                //         if ixi &gt;= 0 {
-                //                 sval := stsr.Values[ixi]
-                //                 mxw = max(mxw, len(sval))
-                //         }
-                // }
-                tb.colMaxWidths[fli] = mxw</span>
+                for si := range tb.SliceSize </span><span class="cov0" title="0">{
+                        if isstr </span><span class="cov0" title="0">{
+                                str := tensor.Projection2DString(tb.Tensor, tb.Layout.OddRow, si, fli)
+                                mxw = max(mxw, len(str))
+                        }</span> else<span class="cov0" title="0"> {
+                                fval := tensor.Projection2DValue(tb.Tensor, tb.Layout.OddRow, si, fli)
+                                mxw = max(mxw, len(fmt.Sprintf("%g", fval)))
+                        }</span>
+                }
+                <span class="cov0" title="0">tb.colMaxWidths[fli] = mxw</span>
         }
 }
 
@@ -57806,7 +57904,7 @@ func (tb *TensorEditor) MakeHeader(p *tree.Plan) <span class="cov8" title="1">{
                                         <span class="cov0" title="0">w.SetText("Index")</span>
                                 })
                         }
-                        <span class="cov8" title="1">for fli := 0; fli &lt; tb.NCols; fli++ </span><span class="cov8" title="1">{
+                        <span class="cov8" title="1">for fli := range tb.NCols </span><span class="cov8" title="1">{
                                 hdr := tb.ColumnHeader(fli)
                                 tree.AddAt(p, "head-"+hdr, func(w *core.Button) </span><span class="cov8" title="1">{
                                         w.SetType(core.ButtonAction)
@@ -57862,7 +57960,7 @@ func (tb *TensorEditor) MakeRow(p *tree.Plan, i int) <span class="cov8" title="1
         }</span>
 
         <span class="cov8" title="1">_, isstr := tb.Tensor.(*tensor.String)
-        for fli := 0; fli &lt; tb.NCols; fli++ </span><span class="cov8" title="1">{
+        for fli := range tb.NCols </span><span class="cov8" title="1">{
                 valnm := fmt.Sprintf("value-%v.%v", fli, itxt)
 
                 fval := float64(0)
@@ -57938,7 +58036,7 @@ func (tb *TensorEditor) RowFirstVisWidget(row int) (*core.WidgetBase, bool) <spa
                 return w, true
         }</span>
         <span class="cov0" title="0">ridx := nWidgPerRow * row
-        for fli := 0; fli &lt; tb.NCols; fli++ </span><span class="cov0" title="0">{
+        for fli := range tb.NCols </span><span class="cov0" title="0">{
                 w := lg.Child(ridx + idxOff + fli).(core.Widget).AsWidget()
                 if w.Geom.TotalBBox != (image.Rectangle{}) </span><span class="cov0" title="0">{
                         return w, true
@@ -57958,7 +58056,7 @@ func (tb *TensorEditor) RowGrabFocus(row int) *core.WidgetBase <span class="cov0
         ridx := nWidgPerRow * row
         lg := tb.ListGrid
         // first check if we already have focus
-        for fli := 0; fli &lt; tb.NCols; fli++ </span><span class="cov0" title="0">{
+        for fli := range tb.NCols </span><span class="cov0" title="0">{
                 w := lg.Child(ridx + idxOff + fli).(core.Widget).AsWidget()
                 if w.StateIs(states.Focused) || w.ContainsFocus() </span><span class="cov0" title="0">{
                         return w
@@ -57966,7 +58064,7 @@ func (tb *TensorEditor) RowGrabFocus(row int) *core.WidgetBase <span class="cov0
         }
         <span class="cov0" title="0">tb.InFocusGrab = true
         defer func() </span><span class="cov0" title="0">{ tb.InFocusGrab = false }</span>()
-        <span class="cov0" title="0">for fli := 0; fli &lt; tb.NCols; fli++ </span><span class="cov0" title="0">{
+        <span class="cov0" title="0">for fli := range tb.NCols </span><span class="cov0" title="0">{
                 w := lg.Child(ridx + idxOff + fli).(core.Widget).AsWidget()
                 if w.CanFocus() </span><span class="cov0" title="0">{
                         w.SetFocus()
@@ -58102,6 +58200,105 @@ func (tb *TensorEditor) PasteAtIndex(md mimedata.Mimes, idx int) {<span class="c
         // tb.SelectIndexEvent(idx, events.SelectOne)
         // tb.Update()
 }</span>
+
+//////// Search interface
+
+// TextRunes returns any text content associated with the widget, to be used
+// for Search for example. If this is nil, then it is excluded from search.
+func (tb *TensorEditor) TextRunes() []rune <span class="cov0" title="0">{
+        return nil
+}</span>
+
+// Search returns text search results for this widget, searching for
+// the find string with given case sensitivity. It is up to each widget
+// to define the meaning of the Region line, char values for the matches.
+// The bool return value indicates whether this widget handled the search,
+// thereby excluding further searching within the elements under it.
+func (tb *TensorEditor) Search(find string, useCase bool) ([]textpos.Match, bool) <span class="cov0" title="0">{
+        var results []textpos.Match
+        _, isstr := tb.Tensor.(*tensor.String)
+        for rw := range tb.SliceSize </span><span class="cov0" title="0">{
+                for fli := range tb.NCols </span><span class="cov0" title="0">{
+                        var str string
+                        if isstr </span><span class="cov0" title="0">{
+                                str = tensor.Projection2DString(tb.Tensor, tb.Layout.OddRow, rw, fli)
+                        }</span> else<span class="cov0" title="0"> {
+                                fval := tensor.Projection2DValue(tb.Tensor, tb.Layout.OddRow, rw, fli)
+                                str = fmt.Sprintf("%g", fval)
+                        }</span>
+                        <span class="cov0" title="0">m := core.SearchRunes([]rune(str), find, useCase)
+                        if len(m) == 0 </span><span class="cov0" title="0">{
+                                continue</span>
+                        }
+                        <span class="cov0" title="0">ln := rw*tb.NCols + fli
+                        for i := range m </span><span class="cov0" title="0">{
+                                m[i].Region.Start.Line = ln
+                                m[i].Region.End.Line = ln
+                        }</span>
+                        <span class="cov0" title="0">results = append(results, m...)</span>
+                }
+        }
+        <span class="cov0" title="0">return results, true</span>
+}
+
+// HighlightMatches does highlighting of the given matches within this widget,
+// where the matches are as returned from the Search method.
+// Passing a nil causes matches to be reset.
+// Any existing highlighting should always be reset first regardless.
+// The bool return value indicates whether this widget handled the search,
+// thereby excluding further searching within the elements under it.
+func (tb *TensorEditor) HighlightMatches(matches []textpos.Match) bool <span class="cov0" title="0">{
+        nWidgPerRow, idxOff := tb.RowWidgetNs()
+        lg := tb.ListGrid
+        for i := range tb.VisibleRows </span><span class="cov0" title="0">{
+                ridx := nWidgPerRow * i
+                for fli := range tb.NCols </span><span class="cov0" title="0">{
+                        w := lg.Child(ridx + idxOff + fli).(core.Widget)
+                        w.SelectMatch(matches, 0, core.SelectNoScroll, core.SelectReset)
+                        w.HighlightMatches(nil) // reset
+                }</span>
+        }
+        <span class="cov0" title="0">if matches == nil </span><span class="cov0" title="0">{
+                return true
+        }</span>
+        <span class="cov0" title="0">for _, m := range matches </span><span class="cov0" title="0">{
+                ln := m.Region.Start.Line
+                rw := ln / tb.NCols
+                if rw &lt; tb.StartIndex || rw &gt;= tb.StartIndex+tb.VisibleRows </span><span class="cov0" title="0">{
+                        continue</span>
+                }
+                <span class="cov0" title="0">ridx := nWidgPerRow * (rw - tb.StartIndex)
+                fli := ln % tb.NCols
+                w := lg.Child(ridx + idxOff + fli).(core.Widget)
+                w.HighlightMatches([]textpos.Match{m})</span>
+        }
+        <span class="cov0" title="0">return true</span>
+}
+
+// SelectMatch selects match at given index from among those returned
+// from the Search method. scroll = scroll widget into view.
+// reset = clear selection instead of selecting.
+func (tb *TensorEditor) SelectMatch(matches []textpos.Match, index int, scroll, reset bool) <span class="cov0" title="0">{
+        nWidgPerRow, idxOff := tb.RowWidgetNs()
+        match := matches[index]
+        lg := tb.ListGrid
+        ln := match.Region.Start.Line
+        rw := ln / tb.NCols
+        if rw &lt; tb.StartIndex || rw &gt;= tb.StartIndex+tb.VisibleRows </span><span class="cov0" title="0">{
+                if reset || !scroll </span><span class="cov0" title="0">{
+                        return
+                }</span>
+                <span class="cov0" title="0">tb.ScrollToIndex(rw)
+                tb.HighlightMatches(matches)</span>
+        }
+        <span class="cov0" title="0">if rw &lt; tb.StartIndex || rw &gt;= tb.StartIndex+tb.VisibleRows </span><span class="cov0" title="0">{ // shouldn't happen
+                return
+        }</span>
+        <span class="cov0" title="0">ridx := nWidgPerRow * (rw - tb.StartIndex)
+        fli := ln % tb.NCols
+        w := lg.Child(ridx + idxOff + fli).(core.Widget)
+        w.SelectMatch(matches, index, core.SelectNoScroll, reset)</span>
+}
 </pre>
 		
 		<pre class="file" id="file241" style="display: none">// Copyright (c) 2019, Cogent Core. All rights reserved.
