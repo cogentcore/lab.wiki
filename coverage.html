@@ -363,7 +363,7 @@
 				
 				<option value="file153">cogentcore.org/lab/physics/step_body.go (91.4%)</option>
 				
-				<option value="file154">cogentcore.org/lab/physics/step_joint.go (85.6%)</option>
+				<option value="file154">cogentcore.org/lab/physics/step_joint.go (85.8%)</option>
 				
 				<option value="file155">cogentcore.org/lab/plot/axis.go (61.4%)</option>
 				
@@ -35196,6 +35196,41 @@ func (pe *Editor) Step(n int) <span class="cov0" title="0">{
         pe.AsyncUnlock()</span>
 }
 
+// Run runs the physics until stopped
+func (pe *Editor) Run() <span class="cov0" title="0">{
+        if pe.isRunning </span><span class="cov0" title="0">{
+                return
+        }</span>
+        <span class="cov0" title="0">pe.isRunning = true
+        pe.Model.SetAsCurrent()
+        pe.toolbar.AsyncLock()
+        pe.toolbar.UpdateRender()
+        pe.toolbar.AsyncUnlock()
+        for </span><span class="cov0" title="0">{
+                if pe.ControlFunc != nil </span><span class="cov0" title="0">{
+                        pe.ControlFunc(physics.StepsToMsec(pe.TimeStep))
+                }</span>
+                <span class="cov0" title="0">pe.Model.Step()
+                pe.TimeStep++
+                pe.Scene.Update()
+                pe.editor.AsyncLock()
+                pe.editor.NeedsRender()
+                pe.editor.AsyncUnlock()
+                if !pe.Model.GPU </span><span class="cov0" title="0">{
+                        time.Sleep(time.Nanosecond) // this is essential for web (wasm) running to actually update
+                        // if running in GPU mode, it works, but otherwise the thread never yields and it never updates.
+                }</span>
+                <span class="cov0" title="0">if pe.stop </span><span class="cov0" title="0">{
+                        pe.stop = false
+                        break</span>
+                }
+        }
+        <span class="cov0" title="0">pe.isRunning = false
+        pe.AsyncLock()
+        pe.Update()
+        pe.AsyncUnlock()</span>
+}
+
 func (pe *Editor) MakeToolbar(p *tree.Plan) <span class="cov0" title="0">{
         stepNButton := func(n int) </span><span class="cov0" title="0">{
                 nm := fmt.Sprintf("Step %d", n)
@@ -35234,6 +35269,14 @@ func (pe *Editor) MakeToolbar(p *tree.Plan) <span class="cov0" title="0">{
         })
         <span class="cov0" title="0">tree.Add(p, func(w *core.Separator) </span>{<span class="cov0" title="0">}</span>)
 
+        <span class="cov0" title="0">tree.Add(p, func(w *core.Button) </span><span class="cov0" title="0">{
+                w.SetText("Run").SetIcon(icons.PlayArrow).
+                        SetTooltip("Run physics until Stop is pressed.").
+                        OnClick(func(e events.Event) </span><span class="cov0" title="0">{
+                                go pe.Run()
+                        }</span>)
+                <span class="cov0" title="0">w.FirstStyler(func(s *styles.Style) </span><span class="cov0" title="0">{ s.SetEnabled(!pe.isRunning) }</span>)
+        })
         <span class="cov0" title="0">stepNButton(1)
         stepNButton(10)
         stepNButton(100)
@@ -37455,10 +37498,14 @@ func StepJointForces(i uint32) { //gosl:kernel
         // child world transform
         poseCR := DynamicPos(jCi, params.Cur)
         poseCQ := DynamicQuat(jCi, params.Cur)
-        // note: NOT doing this: slmath.MulSpatialTransforms(poseCR, poseCQ, jCR, jCQ, &amp;xwCR, &amp;xwCQ)
+        jCR := JointCPos(ji)
+        jCQ := JointCQuat(ji)
+        xwCR := jCR
+        xwCQ := jCQ
+        slmath.MulSpatialTransforms(poseCR, poseCQ, jCR, jCQ, &amp;xwCR, &amp;xwCQ)
         // https://github.com/newton-physics/newton/issues/1261
         comC := BodyCom(jCbi)
-        dC := poseCR.Sub(slmath.MulSpatialPoint(poseCR, poseCQ, comC)) // child moment arm
+        dC := xwCR.Sub(slmath.MulSpatialPoint(poseCR, poseCQ, comC)) // child moment arm
 
 </span>        var f, t math32.Vector3
         switch jt {
