@@ -75,7 +75,7 @@
 				
 				<option value="file9">cogentcore.org/lab/base/randx/permute.go (0.0%)</option>
 				
-				<option value="file10">cogentcore.org/lab/base/randx/rand.go (15.1%)</option>
+				<option value="file10">cogentcore.org/lab/base/randx/rand.go (13.3%)</option>
 				
 				<option value="file11">cogentcore.org/lab/base/randx/rndparams.go (0.0%)</option>
 				
@@ -2040,6 +2040,11 @@ import "math/rand"
 // rand.Rand methods, to support the use of either the
 // global rand generator or a separate Rand source.
 type Rand interface {
+        // Init initializes this random source with given seed, ensuring
+        // that there is a Rand object in place if not already, and
+        // then calling Seed with given value.
+        Init(seed int64)
+
         // Seed uses the provided seed value to initialize the generator to a deterministic state.
         // Seed should not be called concurrently with any other Rand method.
         Seed(seed int64)
@@ -2129,6 +2134,28 @@ func NewSysRand(seed int64) *SysRand <span class="cov0" title="0">{
         r.NewRand(seed)
         return r
 }</span>
+
+// InitSysRand initializes the given pointer to a [randx.Rand]
+// source to a new SysRand if it is nil, and otherwise calls
+// Init on the existing one, all with given initial seed.
+func InitSysRand(r *Rand, seed int64) <span class="cov0" title="0">{
+        if *r == nil </span><span class="cov0" title="0">{
+                *r = NewSysRand(seed)
+        }</span> else<span class="cov0" title="0"> {
+                (*r).Init(seed)
+        }</span>
+}
+
+// Init initializes this random source with given seed, ensuring
+// that there is a Rand object in place if not already, and
+// then calling Seed with given value.
+func (r *SysRand) Init(seed int64) <span class="cov0" title="0">{
+        if r.Rand == nil </span><span class="cov0" title="0">{
+                r.NewRand(seed)
+                return
+        }</span>
+        <span class="cov0" title="0">r.Rand.Seed(seed)</span>
+}
 
 // NewRand sets Rand to a new rand.Rand source using given seed.
 func (r *SysRand) NewRand(seed int64) <span class="cov0" title="0">{
@@ -9899,6 +9926,12 @@ func SplitLines(s string) []string <span class="cov0" title="0">{
 // FileExists returns true if given file exists
 func FileExists(path string) bool <span class="cov0" title="0">{
         ex := errors.Log1(fsx.FileExists(path))
+        return ex
+}</span>
+
+// DirExists returns true if given directory exists
+func DirExists(path string) bool <span class="cov0" title="0">{
+        ex := errors.Log1(fsx.DirExists(path))
         return ex
 }</span>
 
@@ -28106,10 +28139,10 @@ var (
         // random numbers will be generated for all calls, and the seed is saved as
         // RandSeed. It can be reinstated by calling RestoreSeed.
         // Can also set RandSource to another existing randx.Rand source to use it.
-        RandSource = &amp;randx.SysRand{}
+        RandSource randx.Rand = randx.NewSysRand(5711)
 
-        // Random seed last set by NewRand or SetRandSeed.
-        RandSeed int64
+        // Random seed last set by NewRand or SetRandSeed (5711 by default).
+        RandSeed int64 = 5711
 )
 
 // NewRand sets RandSource to a new separate random number stream
@@ -61562,6 +61595,7 @@ func init() <span class="cov8" title="1">{
         Symbols["cogentcore.org/lab/goal/goalib/goalib"] = map[string]reflect.Value{
                 // function, constant and variable definitions
                 "AllFiles":      reflect.ValueOf(goalib.AllFiles),
+                "DirExists":     reflect.ValueOf(goalib.DirExists),
                 "FileExists":    reflect.ValueOf(goalib.FileExists),
                 "ReadFile":      reflect.ValueOf(goalib.ReadFile),
                 "ReplaceInFile": reflect.ValueOf(goalib.ReplaceInFile),
