@@ -381,13 +381,13 @@
 				
 				<option value="file162">cogentcore.org/lab/plot/plot.go (54.9%)</option>
 				
-				<option value="file163">cogentcore.org/lab/plot/plots/bar.go (86.4%)</option>
+				<option value="file163">cogentcore.org/lab/plot/plots/bar.go (86.9%)</option>
 				
-				<option value="file164">cogentcore.org/lab/plot/plots/errbars.go (79.9%)</option>
+				<option value="file164">cogentcore.org/lab/plot/plots/errbars.go (79.3%)</option>
 				
-				<option value="file165">cogentcore.org/lab/plot/plots/labels.go (79.5%)</option>
+				<option value="file165">cogentcore.org/lab/plot/plots/labels.go (80.2%)</option>
 				
-				<option value="file166">cogentcore.org/lab/plot/plots/xy.go (81.9%)</option>
+				<option value="file166">cogentcore.org/lab/plot/plots/xy.go (83.6%)</option>
 				
 				<option value="file167">cogentcore.org/lab/plot/plotter.go (0.0%)</option>
 				
@@ -38420,12 +38420,11 @@ const (
 )
 
 // CheckFloats returns an error if any of the arguments are Infinity.
-// or if there are no non-NaN data points available for plotting.
+// or if there are no data points available for plotting.
 func CheckFloats(fs ...float64) error <span class="cov0" title="0">{
         n := 0
         for _, f := range fs </span><span class="cov0" title="0">{
                 switch </span>{
-                case math.IsNaN(f):<span class="cov0" title="0"></span>
                 case math.IsInf(f, 0):<span class="cov0" title="0">
                         return ErrInfinity</span>
                 default:<span class="cov0" title="0">
@@ -38520,10 +38519,7 @@ func CopyValues(data Valuer) (Values, error) <span class="cov0" title="0">{
         <span class="cov0" title="0">cpy := make(Values, 0, data.Len())
         for i := 0; i &lt; data.Len(); i++ </span><span class="cov0" title="0">{
                 v := data.Float1D(i)
-                if math.IsNaN(v) </span><span class="cov0" title="0">{
-                        continue</span>
-                }
-                <span class="cov0" title="0">if err := CheckFloats(v); err != nil </span><span class="cov0" title="0">{
+                if err := CheckFloats(v); err != nil </span><span class="cov0" title="0">{
                         return nil, err
                 }</span>
                 <span class="cov0" title="0">cpy = append(cpy, v)</span>
@@ -40517,7 +40513,10 @@ func (bc *Bar) Plot(plt *plot.Plot) <span class="cov8" title="1">{
         hw := 0.5 * bw.Width
         ew := bw.Width / 3
         for i, ht := range bc.Y </span><span class="cov8" title="1">{
-                cat := bw.Offset + float64(i)*bw.Stride
+                if math.IsNaN(ht) </span><span class="cov8" title="1">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">cat := bw.Offset + float64(i)*bw.Stride
                 var bottom float64
                 var catVal, catMin, catMax, valMin, valMax float32
                 var box math32.Box2
@@ -40553,7 +40552,11 @@ func (bc *Bar) Plot(plt *plot.Plot) <span class="cov8" title="1">{
                 pc.Draw()
 
                 if i &lt; len(bc.Err) </span><span class="cov8" title="1">{
-                        errval := math.Abs(bc.Err[i])
+                        errval := bc.Err[i]
+                        if math.IsNaN(errval) </span><span class="cov8" title="1">{
+                                continue</span>
+                        }
+                        <span class="cov8" title="1">errval = math.Abs(errval)
                         if bc.Horizontal </span><span class="cov8" title="1">{
                                 eVal := plt.PX(bottom + ht + math.Abs(errval))
                                 pc.MoveTo(valMax, catVal)
@@ -40646,6 +40649,7 @@ package plots
 import (
         "math"
 
+        "cogentcore.org/core/math32"
         "cogentcore.org/core/math32/minmax"
         "cogentcore.org/lab/plot"
 )
@@ -40753,8 +40757,16 @@ func (eb *YErrorBars) Plot(plt *plot.Plot) <span class="cov8" title="1">{
         eb.Style.Line.SetStroke(plt)
         for i, y := range eb.Y </span><span class="cov8" title="1">{
                 x := plt.PX(eb.X.Float1D(i))
-                ylow := plt.PY(y - math.Abs(eb.Low[i]))
-                yhigh := plt.PY(y + math.Abs(eb.High[i]))
+                if math32.IsNaN(x) || math.IsNaN(y) </span><span class="cov0" title="0">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">ylow := float32(eb.Low[i])
+                yhigh := float32(eb.High[i])
+                if math32.IsNaN(ylow) || math32.IsNaN(yhigh) </span><span class="cov0" title="0">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">ylow = plt.PY(y - float64(math32.Abs(ylow)))
+                yhigh = plt.PY(y + float64(math32.Abs(yhigh)))
 
                 eb.PX[i] = x
                 eb.PY[i] = yhigh
@@ -40767,8 +40779,8 @@ func (eb *YErrorBars) Plot(plt *plot.Plot) <span class="cov8" title="1">{
 
                 pc.MoveTo(x-cw, yhigh)
                 pc.LineTo(x+cw, yhigh)
-                pc.Draw()
-        }</span>
+                pc.Draw()</span>
+        }
 }
 
 // UpdateRange updates the given ranges.
@@ -41034,10 +41046,14 @@ func (lb *Labels) Plot(plt *plot.Plot) <span class="cov8" title="1">{
                         continue</span>
                 }
                 <span class="cov8" title="1">skip = 0
-                ltxt.Text = label
+                ptx, pty := lb.PX[i], lb.PY[i]
+                if math32.IsNaN(ptx) || math32.IsNaN(pty) </span><span class="cov8" title="1">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">ltxt.Text = label
                 ltxt.Config(plt)
                 tht := ltxt.Size().Y
-                ltxt.Draw(plt, math32.Vec2(lb.PX[i]+st.Offset.X.Dots, lb.PY[i]+st.Offset.Y.Dots-tht))</span>
+                ltxt.Draw(plt, math32.Vec2(ptx+st.Offset.X.Dots, pty+st.Offset.Y.Dots-tht))</span>
         }
 }
 
@@ -41088,6 +41104,7 @@ package plots
 
 import (
         "fmt"
+        "math"
 
         "cogentcore.org/core/math32"
         "cogentcore.org/core/math32/minmax"
@@ -41246,12 +41263,21 @@ func (ln *XY) Plot(plt *plot.Plot) <span class="cov8" title="1">{
         <span class="cov8" title="1">pc := plt.Painter
         if ln.Style.Line.HasFill() </span><span class="cov8" title="1">{
                 pc.Fill.Color = ln.Style.Line.Fill
+                pc.Stroke.Color = nil
                 prevX := ln.PX[0]
                 prevY := minY
-                pc.MoveTo(prevX, prevY)
+                hasPrev := false
                 for i, ptx := range ln.PX </span><span class="cov8" title="1">{
                         pty := ln.PY[i]
-                        switch ln.Style.Line.Step </span>{
+                        if math32.IsNaN(pty) </span><span class="cov8" title="1">{ // todo: likely needs more to deal with diff cases
+                                continue</span>
+                        }
+                        <span class="cov8" title="1">if !hasPrev &amp;&amp; !math32.IsNaN(ptx) &amp;&amp; !math32.IsNaN(pty) </span><span class="cov8" title="1">{
+                                pc.MoveTo(ptx, minY)
+                                prevX = ptx
+                                hasPrev = true
+                        }</span>
+                        <span class="cov8" title="1">switch ln.Style.Line.Step </span>{
                         case plot.NoStep:<span class="cov8" title="1">
                                 if ptx &lt; prevX </span><span class="cov8" title="1">{
                                         pc.LineTo(prevX, minY)
@@ -41304,11 +41330,18 @@ func (ln *XY) Plot(plt *plot.Plot) <span class="cov8" title="1">{
                         pc.Stroke.Width.Dots *= 2
                 }</span>
                 <span class="cov8" title="1">prevX, prevY := ln.PX[0], ln.PY[0]
-                pc.MoveTo(prevX, prevY)
-                for i := 1; i &lt; np; i++ </span><span class="cov8" title="1">{
+                hasPrev := false
+                if !math32.IsNaN(prevX) &amp;&amp; !math32.IsNaN(prevY) </span><span class="cov8" title="1">{
+                        pc.MoveTo(prevX, prevY)
+                        hasPrev = true
+                }</span>
+                <span class="cov8" title="1">for i := 1; i &lt; np; i++ </span><span class="cov8" title="1">{
                         ptx, pty := ln.PX[i], ln.PY[i]
-                        if ln.Style.Line.Step != plot.NoStep </span><span class="cov8" title="1">{
-                                if ptx &gt;= prevX </span><span class="cov8" title="1">{
+                        if math32.IsNaN(ptx) || math32.IsNaN(pty) </span><span class="cov8" title="1">{
+                                continue</span>
+                        }
+                        <span class="cov8" title="1">if ln.Style.Line.Step != plot.NoStep </span><span class="cov8" title="1">{
+                                if hasPrev &amp;&amp; ptx &gt;= prevX </span><span class="cov8" title="1">{
                                         switch ln.Style.Line.Step </span>{
                                         case plot.PreStep:<span class="cov8" title="1">
                                                 pc.LineTo(prevX, pty)</span>
@@ -41320,9 +41353,11 @@ func (ln *XY) Plot(plt *plot.Plot) <span class="cov8" title="1">{
                                         }
                                 } else<span class="cov8" title="1"> {
                                         pc.MoveTo(ptx, pty)
+                                        hasPrev = true
                                 }</span>
                         }
-                        <span class="cov8" title="1">if !ln.Style.Line.NegativeX &amp;&amp; ptx &lt; prevX </span><span class="cov8" title="1">{
+                        <span class="cov8" title="1">if !hasPrev || (!ln.Style.Line.NegativeX &amp;&amp; ptx &lt; prevX) </span><span class="cov8" title="1">{
+                                hasPrev = true
                                 pc.MoveTo(ptx, pty)
                         }</span> else<span class="cov8" title="1"> {
                                 pc.LineTo(ptx, pty)
@@ -41336,7 +41371,10 @@ func (ln *XY) Plot(plt *plot.Plot) <span class="cov8" title="1">{
                 origSize := ln.Style.Point.Size
                 for i, ptx := range ln.PX </span><span class="cov8" title="1">{
                         pty := ln.PY[i]
-                        pc.Stroke.Width = origWidth
+                        if math32.IsNaN(pty) </span><span class="cov8" title="1">{
+                                continue</span>
+                        }
+                        <span class="cov8" title="1">pc.Stroke.Width = origWidth
                         ln.Style.Point.Size = origSize
                         if plt.HighlightPlotter == ln </span><span class="cov0" title="0">{
                                 if i == plt.HighlightIndex </span><span class="cov0" title="0">{
@@ -41345,8 +41383,12 @@ func (ln *XY) Plot(plt *plot.Plot) <span class="cov8" title="1">{
                                 }</span>
                         }
                         <span class="cov8" title="1">if ln.Size != nil </span><span class="cov8" title="1">{
-                                ln.Style.Point.Size.Dots = 1 + ln.Style.Point.Size.Dots*float32(plt.SizeAxis.Norm(ln.Size.Float1D(i)))
-                        }</span>
+                                sz := ln.Size.Float1D(i)
+                                if math.IsNaN(sz) </span><span class="cov8" title="1">{
+                                        continue</span>
+                                }
+                                <span class="cov8" title="1">ln.Style.Point.Size.Dots = 1 + ln.Style.Point.Size.Dots*float32(plt.SizeAxis.Norm(sz))</span>
+                        }
                         <span class="cov8" title="1">ln.Style.Point.SetColorIndex(pc, i)
                         ln.Style.Point.DrawShape(pc, math32.Vec2(ptx, pty))</span>
                 }
