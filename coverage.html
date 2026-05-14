@@ -379,21 +379,21 @@
 				
 				<option value="file161">cogentcore.org/lab/plot/line.go (56.7%)</option>
 				
-				<option value="file162">cogentcore.org/lab/plot/plot.go (54.9%)</option>
+				<option value="file162">cogentcore.org/lab/plot/plot.go (53.8%)</option>
 				
-				<option value="file163">cogentcore.org/lab/plot/plots/bar.go (86.9%)</option>
+				<option value="file163">cogentcore.org/lab/plot/plots/bar.go (90.8%)</option>
 				
-				<option value="file164">cogentcore.org/lab/plot/plots/errbars.go (79.3%)</option>
+				<option value="file164">cogentcore.org/lab/plot/plots/errbars.go (77.3%)</option>
 				
-				<option value="file165">cogentcore.org/lab/plot/plots/labels.go (80.2%)</option>
+				<option value="file165">cogentcore.org/lab/plot/plots/labels.go (80.4%)</option>
 				
-				<option value="file166">cogentcore.org/lab/plot/plots/xy.go (83.6%)</option>
+				<option value="file166">cogentcore.org/lab/plot/plots/xy.go (82.6%)</option>
 				
 				<option value="file167">cogentcore.org/lab/plot/plotter.go (0.0%)</option>
 				
 				<option value="file168">cogentcore.org/lab/plot/point.go (5.8%)</option>
 				
-				<option value="file169">cogentcore.org/lab/plot/style.go (22.2%)</option>
+				<option value="file169">cogentcore.org/lab/plot/style.go (26.0%)</option>
 				
 				<option value="file170">cogentcore.org/lab/plot/table.go (0.0%)</option>
 				
@@ -17644,6 +17644,12 @@ type Config struct {
         // and must fit in a uint32 number.
         // The default is 32 byte aligned down version of 2147483647 max for nvidia
         MaxBufferSize uint32 `default:"2147483616"`
+
+        // MaxStorageBuffersPerShaderStage is used to flag shaders that use more
+        // than this maximum number, which is the default max for web-based apps
+        // based on all the various backends. Specific backends may have more
+        // but using more will affect portability.
+        MaxStorageBuffersPerShaderStage int `default:"16"`
 }
 
 //cli:cmd -root
@@ -24439,8 +24445,8 @@ func (st *State) TranslateDir(pf string) error <span class="cov8" title="1">{
                         kn.Atomics, kn.VarsUsed, nvars = st.VarsUsed(st.KernelFuncs)
                         maxVarsUsed = max(maxVarsUsed, nvars)
                         fmt.Printf("###################################\nTranslating Kernel file: %s  NVars: %d (atomic: %d)\n", kn.Name, nvars, len(kn.Atomics))
-                        if nvars &gt; 10 </span><span class="cov0" title="0">{ // todo: change when limit is raised to 16
-                                fmt.Println("WARNING: NVars exceeds maxStorageBuffersPerShaderStage min of 10")
+                        if nvars &gt; st.Config.MaxStorageBuffersPerShaderStage </span><span class="cov0" title="0">{
+                                fmt.Println("WARNING: NVars exceeds maxStorageBuffersPerShaderStage min of:", st.Config.MaxStorageBuffersPerShaderStage)
                                 nOverBase++
                         }</span>
                         <span class="cov8" title="1">hdr := st.GenKernelHeader(sy, kn)
@@ -24495,7 +24501,7 @@ func (st *State) TranslateDir(pf string) error <span class="cov8" title="1">{
         }
         <span class="cov8" title="1">fmt.Println("\n###################################\nMaximum number of variables used per shader:", maxVarsUsed)
         if nOverBase &gt; 0 </span><span class="cov0" title="0">{
-                fmt.Printf("WARNING: %d shaders exceed maxStorageBuffersPerShaderStage min of 10\n", nOverBase)
+                fmt.Printf("WARNING: %d shaders exceed maxStorageBuffersPerShaderStage min of: %d\n", nOverBase, st.Config.MaxStorageBuffersPerShaderStage)
         }</span>
 
         //////// check types
@@ -38134,8 +38140,14 @@ func (ax *AxisStyle) Defaults() <span class="cov8" title="1">{
 // This is the "internal" data structure and should not be used for styling.
 type Axis struct {
 
-        // Range has the Min, Max range of values for the axis (in raw data units.)
+        // Range has the full Min, Max range of values for the axis
+        // (in raw data units). This includes extra space needed for plotting.
         Range minmax.F64
+
+        // DataRange has the Min, Max range for the actual data values
+        // for the axis (in raw data units), *exclusive* of extra plotting space.
+        // This is used for OutOfRange clipping.
+        DataRange minmax.F64
 
         // specifies which axis this is: X, Y or Z.
         Axis math32.Dims
@@ -38458,12 +38470,48 @@ func Range(data Valuer, rng *minmax.F64) <span class="cov0" title="0">{
         }
 }
 
+// RangeLogic processes the OutOfRange setting to set the given axis range
+// based on style range settings (i.e., dealing with Stretch vs. other cases).
+// Returns true if the range of the data fits entirely within the styleRng
+// min / max values (according to axisRng which must already be updated from data).
+func RangeLogic(oor OutOfRange, axisRng *minmax.F64, styleRng *minmax.Range64) bool <span class="cov0" title="0">{
+        if oor == Stretch </span><span class="cov0" title="0">{
+                RangeClamp(axisRng, styleRng)
+                return true // by definition
+        }</span>
+        <span class="cov0" title="0">return RangeSet(axisRng, styleRng)</span>
+}
+
 // RangeClamp updates the given axis Min, Max range values based
-// on the range of values in the given [Data], and the given style range.
-func RangeClamp(data Valuer, axisRng *minmax.F64, styleRng *minmax.Range64) <span class="cov0" title="0">{
-        Range(data, axisRng)
+// on the axis range (from data values), and the given style range.
+// The style can only stretch the range, not shrink it.
+func RangeClamp(axisRng *minmax.F64, styleRng *minmax.Range64) <span class="cov0" title="0">{
         axisRng.Min, axisRng.Max = styleRng.Clamp(axisRng.Min, axisRng.Max)
 }</span>
+
+// RangeSet sets the axis range based on the given style range,
+// where styleRng flags for Min or Max are set, and otherwise gets the range
+// from the axis range (based on actual data).
+// This is for the case where the flags indicate a hard,
+// non-stretchable extreme, whereas RangeClamp is the stretch case.
+// Returns true if the range of the data fits entirely within the styleRng
+// min / max values.
+func RangeSet(axisRng *minmax.F64, styleRng *minmax.Range64) bool <span class="cov0" title="0">{
+        fits := true
+        if styleRng.FixMin </span><span class="cov0" title="0">{
+                if axisRng.Min &lt; styleRng.Min </span><span class="cov0" title="0">{
+                        fits = false
+                }</span>
+                <span class="cov0" title="0">axisRng.Min = styleRng.Min</span>
+        }
+        <span class="cov0" title="0">if styleRng.FixMax </span><span class="cov0" title="0">{
+                if axisRng.Max &gt; styleRng.Max </span><span class="cov0" title="0">{
+                        fits = false
+                }</span>
+                <span class="cov0" title="0">axisRng.Max = styleRng.Max</span>
+        }
+        <span class="cov0" title="0">return fits</span>
+}
 
 // CheckLengths checks that all the data elements have the same length.
 // Logs and returns an error if not.
@@ -39323,6 +39371,49 @@ func (i DefaultOffOn) MarshalText() ([]byte, error) <span class="cov0" title="0"
 func (i *DefaultOffOn) UnmarshalText(text []byte) error <span class="cov0" title="0">{
         return enums.UnmarshalText(i, text, "DefaultOffOn")
 }</span>
+
+var _OutOfRangeValues = []OutOfRange{0, 1, 2, 3}
+
+// OutOfRangeN is the highest valid value for type OutOfRange, plus one.
+const OutOfRangeN OutOfRange = 4
+
+var _OutOfRangeValueMap = map[string]OutOfRange{`Stretch`: 0, `Mark`: 1, `Break`: 2, `BreakMark`: 3}
+
+var _OutOfRangeDescMap = map[OutOfRange]string{0: `Stretch stretches the range to include all values, avoiding the problem of out-of-range values entirely.`, 1: `Mark renders a marker for out-of-range values, but does not break continuous line elements.`, 2: `Break breaks any continuous line elements, but does not render a marker, for out-of-range values.`, 3: `BreakMark breaks any continuous line elements and renders a marker for out-of-range values`}
+
+var _OutOfRangeMap = map[OutOfRange]string{0: `Stretch`, 1: `Mark`, 2: `Break`, 3: `BreakMark`}
+
+// String returns the string representation of this OutOfRange value.
+func (i OutOfRange) String() string <span class="cov0" title="0">{ return enums.String(i, _OutOfRangeMap) }</span>
+
+// SetString sets the OutOfRange value from its string representation,
+// and returns an error if the string is invalid.
+func (i *OutOfRange) SetString(s string) error <span class="cov0" title="0">{
+        return enums.SetString(i, s, _OutOfRangeValueMap, "OutOfRange")
+}</span>
+
+// Int64 returns the OutOfRange value as an int64.
+func (i OutOfRange) Int64() int64 <span class="cov0" title="0">{ return int64(i) }</span>
+
+// SetInt64 sets the OutOfRange value from an int64.
+func (i *OutOfRange) SetInt64(in int64) <span class="cov0" title="0">{ *i = OutOfRange(in) }</span>
+
+// Desc returns the description of the OutOfRange value.
+func (i OutOfRange) Desc() string <span class="cov0" title="0">{ return enums.Desc(i, _OutOfRangeDescMap) }</span>
+
+// OutOfRangeValues returns all possible values for the type OutOfRange.
+func OutOfRangeValues() []OutOfRange <span class="cov0" title="0">{ return _OutOfRangeValues }</span>
+
+// Values returns all possible values for the type OutOfRange.
+func (i OutOfRange) Values() []enums.Enum <span class="cov0" title="0">{ return enums.Values(_OutOfRangeValues) }</span>
+
+// MarshalText implements the [encoding.TextMarshaler] interface.
+func (i OutOfRange) MarshalText() ([]byte, error) <span class="cov0" title="0">{ return []byte(i.String()), nil }</span>
+
+// UnmarshalText implements the [encoding.TextUnmarshaler] interface.
+func (i *OutOfRange) UnmarshalText(text []byte) error <span class="cov0" title="0">{
+        return enums.UnmarshalText(i, text, "OutOfRange")
+}</span>
 </pre>
 		
 		<pre class="file" id="file159" style="display: none">// Copyright (c) 2024, Cogent Core. All rights reserved.
@@ -39956,6 +40047,11 @@ type PlotStyle struct { //types:add -setters
         // overall Plot level, for elements that plot points (e.g., plots.XY).
         PointsOn DefaultOffOn
 
+        // OutOfRange specifies how to handle out-of-range values, when a
+        // range has been set with fixed Min or Max values that exclude some
+        // data points.
+        OutOfRange OutOfRange
+
         // PointSize sets the default point size at the overall Plot level.
         PointSize units.Value
 
@@ -39979,6 +40075,7 @@ func (ps *PlotStyle) Defaults() <span class="cov8" title="1">{
         ps.TitleStyle.Size.Dp(24)
         ps.Background = colors.Scheme.Surface
         ps.Scale = 1
+        ps.OutOfRange = Stretch
         ps.Legend.Defaults()
         ps.Axis.Defaults()
         ps.LineWidth.Pt(1)
@@ -40202,6 +40299,18 @@ func (pt *Plot) PushBounds(tb image.Rectangle) <span class="cov8" title="1">{
         pt.Painter.PushContext(nil, render.NewBoundsRect(tb, sides.Floats{}))
 }</span>
 
+// DataBox returns a conservative (errs on side of smaller) estimate
+// of the size of the data plotting region of the plot, based on the
+// overall PaintBox size. This is used for extending the range for
+// extra plot elements beyond those accounted for by the data.
+func (pt *Plot) DataBox() image.Point <span class="cov0" title="0">{
+        // todo: could improve estimate by looking at title, axes, etc.
+        bsz := pt.PaintBox.Size()
+        bsz.Y = int(0.75 * float64(bsz.Y))
+        bsz.X = int(0.75 * float64(bsz.X))
+        return bsz
+}</span>
+
 // NominalX configures the plot to have a nominal X
 // axis—an X axis with names instead of numbers.  The
 // X location corresponding to each name are the integers,
@@ -40271,7 +40380,6 @@ func (pt *Plot) UpdateRange() <span class="cov8" title="1">{
         pt.YR.Range.SetInfinity()
         pt.Z.Range.SetInfinity()
         pt.SizeAxis.Range.SetInfinity()
-        // note: putting this after allows it to override
         if pt.Style.XAxis.Range.FixMin </span><span class="cov0" title="0">{
                 pt.X.Range.Min = pt.Style.XAxis.Range.Min
         }</span>
@@ -40279,7 +40387,8 @@ func (pt *Plot) UpdateRange() <span class="cov8" title="1">{
                 pt.X.Range.Max = pt.Style.XAxis.Range.Max
         }</span>
         <span class="cov8" title="1">for _, pl := range pt.Plotters </span><span class="cov0" title="0">{
-                pl.UpdateRange(pt, &amp;pt.X.Range, &amp;pt.Y.Range, &amp;pt.YR.Range, &amp;pt.Z.Range, &amp;pt.SizeAxis.Range)
+                pl.UpdateRange(pt)
+                // pl.UpdateRange(pt, &amp;pt.X.Range, &amp;pt.Y.Range, &amp;pt.YR.Range, &amp;pt.Z.Range, &amp;pt.SizeAxis.Range)
         }</span>
         <span class="cov8" title="1">pt.X.Range.Sanitize()
         pt.Y.Range.Sanitize()
@@ -40447,7 +40556,7 @@ func (bc *Bar) Defaults() <span class="cov8" title="1">{
         bc.Style.Defaults()
 }</span>
 
-func (bc *Bar) Styler(f func(s *plot.Style)) *Bar <span class="cov0" title="0">{
+func (bc *Bar) Styler(f func(s *plot.Style)) *Bar <span class="cov8" title="1">{
         bc.stylers.Add(f)
         return bc
 }</span>
@@ -40503,6 +40612,7 @@ func (bc *Bar) Plot(plt *plot.Plot) <span class="cov8" title="1">{
         bc.Style.Line.SetStroke(plt)
         pc.Fill.Color = bc.Style.Line.Fill
         bw := bc.Style.Width
+        oor := plt.Style.OutOfRange
 
         nv := len(bc.Y)
         bc.X = make(plot.Values, nv)
@@ -40510,24 +40620,43 @@ func (bc *Bar) Plot(plt *plot.Plot) <span class="cov8" title="1">{
         bc.PX = make([]float32, nv)
         bc.PY = make([]float32, nv)
 
-        hw := 0.5 * bw.Width
+        var minY, maxY float64
+        if bc.Horizontal </span><span class="cov8" title="1">{
+                minY, maxY = plt.X.DataRange.Min, plt.X.DataRange.Max
+        }</span> else<span class="cov8" title="1"> {
+                if bc.Style.RightY </span><span class="cov0" title="0">{
+                        minY, maxY = plt.YR.DataRange.Min, plt.YR.DataRange.Max
+                }</span> else<span class="cov8" title="1"> {
+                        minY, maxY = plt.Y.DataRange.Min, plt.Y.DataRange.Max
+                }</span>
+        }
+
+        <span class="cov8" title="1">hw := 0.5 * bw.Width
         ew := bw.Width / 3
+        hasOORMarks := false
         for i, ht := range bc.Y </span><span class="cov8" title="1">{
                 if math.IsNaN(ht) </span><span class="cov8" title="1">{
                         continue</span>
                 }
                 <span class="cov8" title="1">cat := bw.Offset + float64(i)*bw.Stride
-                var bottom float64
-                var catVal, catMin, catMax, valMin, valMax float32
+                bottom := bc.StackedOn.BarHeight(i) // nil safe
+                val := bottom + ht
+                if val &lt; minY || val &gt; maxY </span><span class="cov8" title="1">{
+                        if oor.HasMark() </span><span class="cov8" title="1">{
+                                hasOORMarks = true
+                        }</span>
+                        <span class="cov8" title="1">continue</span>
+                }
+
+                <span class="cov8" title="1">var catVal, catMin, catMax, valMin, valMax float32
                 var box math32.Box2
                 if bc.Horizontal </span><span class="cov8" title="1">{
                         catVal = plt.PY(cat)
                         catMin = plt.PY(cat - hw)
                         catMax = plt.PY(cat + hw)
-                        bottom = bc.StackedOn.BarHeight(i) // nil safe
                         valMin = plt.PX(bottom)
-                        valMax = plt.PX(bottom + ht)
-                        bc.X[i] = bottom + ht
+                        valMax = plt.PX(val)
+                        bc.X[i] = val
                         bc.Yp[i] = cat
                         bc.PX[i] = valMax
                         bc.PY[i] = catVal
@@ -40537,11 +40666,10 @@ func (bc *Bar) Plot(plt *plot.Plot) <span class="cov8" title="1">{
                         catVal = plt.PX(cat)
                         catMin = plt.PX(cat - hw)
                         catMax = plt.PX(cat + hw)
-                        bottom = bc.StackedOn.BarHeight(i) // nil safe
                         valMin = plt.PY(bottom)
-                        valMax = plt.PY(bottom + ht)
+                        valMax = plt.PY(val)
                         bc.X[i] = cat
-                        bc.Yp[i] = bottom + ht
+                        bc.Yp[i] = val
                         bc.PX[i] = catVal
                         bc.PY[i] = valMax
                         box.Min.Set(catMin, valMin)
@@ -40573,35 +40701,64 @@ func (bc *Bar) Plot(plt *plot.Plot) <span class="cov8" title="1">{
                         <span class="cov8" title="1">pc.Draw()</span>
                 }
         }
-        <span class="cov8" title="1">pc.Fill.Color = nil</span>
+
+        <span class="cov8" title="1">pc.Fill.Color = nil
+        if hasOORMarks </span><span class="cov8" title="1">{
+                bc.Style.OutOfRangeMark.SetStroke(plt)
+                for i, ht := range bc.Y </span><span class="cov8" title="1">{
+                        if math.IsNaN(ht) </span><span class="cov0" title="0">{
+                                continue</span>
+                        }
+                        <span class="cov8" title="1">bottom := bc.StackedOn.BarHeight(i) // nil safe
+                        val := bottom + ht
+                        if val &gt;= minY &amp;&amp; val &lt;= maxY </span><span class="cov8" title="1">{
+                                continue</span>
+                        }
+                        <span class="cov8" title="1">val = max(val, minY)
+                        val = min(val, maxY)
+
+                        cat := bw.Offset + float64(i)*bw.Stride
+                        var ptx, pty float32
+                        if bc.Horizontal </span><span class="cov8" title="1">{
+                                ptx = plt.PX(val)
+                                pty = plt.PY(cat)
+                        }</span> else<span class="cov8" title="1"> {
+                                ptx = plt.PX(cat)
+                                pty = plt.PY(val)
+                        }</span>
+                        <span class="cov8" title="1">bc.Style.OutOfRangeMark.DrawShape(pc, math32.Vec2(ptx, pty))</span>
+                }
+        }
 }
 
 // UpdateRange updates the given ranges.
-func (bc *Bar) UpdateRange(plt *plot.Plot, x, y, yr, z, size *minmax.F64) <span class="cov8" title="1">{
+func (bc *Bar) UpdateRange(plt *plot.Plot) <span class="cov8" title="1">{
         bw := bc.Style.Width
         catMin := bw.Offset - bw.Pad
         catMax := bw.Offset + float64(len(bc.Y)-1)*bw.Stride + bw.Pad
+        yax := &amp;plt.Y
         if bc.Style.RightY </span><span class="cov0" title="0">{
-                y = yr
+                yax = &amp;plt.YR
         }</span>
-
         <span class="cov8" title="1">var ticks plot.ConstantTicks
         if bc.XLabels != nil </span><span class="cov8" title="1">{
                 ticks = make(plot.ConstantTicks, len(bc.Y))
         }</span>
-
         <span class="cov8" title="1">for i, val := range bc.Y </span><span class="cov8" title="1">{
                 valBot := bc.StackedOn.BarHeight(i)
                 valTop := valBot + val
-                if i &lt; len(bc.Err) </span><span class="cov8" title="1">{
+                if math.IsNaN(valBot) || math.IsNaN(valTop) </span><span class="cov8" title="1">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">if i &lt; len(bc.Err) </span><span class="cov8" title="1">{
                         valTop += math.Abs(bc.Err[i])
                 }</span>
                 <span class="cov8" title="1">if bc.Horizontal </span><span class="cov8" title="1">{
-                        x.FitValInRange(valBot)
-                        x.FitValInRange(valTop)
+                        plt.X.Range.FitValInRange(valBot)
+                        plt.X.Range.FitValInRange(valTop)
                 }</span> else<span class="cov8" title="1"> {
-                        y.FitValInRange(valBot)
-                        y.FitValInRange(valTop)
+                        yax.Range.FitValInRange(valBot)
+                        yax.Range.FitValInRange(valTop)
                 }</span>
                 <span class="cov8" title="1">if bc.XLabels != nil </span><span class="cov8" title="1">{
                         cat := bw.Offset + float64(i)*bw.Stride
@@ -40614,18 +40771,40 @@ func (bc *Bar) UpdateRange(plt *plot.Plot, x, y, yr, z, size *minmax.F64) <span 
                 }
         }
         <span class="cov8" title="1">if bc.Horizontal </span><span class="cov8" title="1">{
-                x.Min, x.Max = bc.Style.Range.Clamp(x.Min, x.Max)
-                y.FitInRange(minmax.F64{catMin, catMax})
-                if ticks != nil </span><span class="cov0" title="0">{
+                yax.Range.FitInRange(minmax.F64{catMin, catMax})
+                if ticks != nil </span><span class="cov8" title="1">{
                         plt.Y.Ticker = ticks
                 }</span>
         } else<span class="cov8" title="1"> {
-                y.Min, y.Max = bc.Style.Range.Clamp(y.Min, y.Max)
-                x.FitInRange(minmax.F64{catMin, catMax})
+                plt.X.Range.FitInRange(minmax.F64{catMin, catMax})
                 if ticks != nil </span><span class="cov8" title="1">{
                         plt.X.Ticker = ticks
                 }</span>
         }
+
+        <span class="cov8" title="1">yFits := false
+        if bc.Horizontal </span><span class="cov8" title="1">{
+                yFits = plot.RangeLogic(plt.Style.OutOfRange, &amp;plt.X.Range, &amp;bc.Style.Range)
+                plot.RangeLogic(plt.Style.OutOfRange, &amp;yax.Range, &amp;plt.Style.XAxis.Range)
+        }</span> else<span class="cov8" title="1"> {
+                plot.RangeLogic(plt.Style.OutOfRange, &amp;plt.X.Range, &amp;plt.Style.XAxis.Range)
+                yFits = plot.RangeLogic(plt.Style.OutOfRange, &amp;yax.Range, &amp;bc.Style.Range)
+        }</span>
+        <span class="cov8" title="1">plt.X.DataRange = plt.X.Range
+        yax.DataRange = yax.Range
+
+        bc.Style.OutOfRangeMark.IsOn(plt) // does dots
+        if !plt.Style.OutOfRange.HasMark() || yFits </span><span class="cov8" title="1">{
+                return
+        }</span>
+        <span class="cov8" title="1">psz := bc.Style.OutOfRangeMark.Size.Dots
+        bsz := plt.DataBox()
+        dy := (float64(psz) / float64(bsz.Y)) * yax.Range.Range()
+        yax.Range.Min -= dy
+        yax.Range.Max += dy
+        dx := (float64(psz) / float64(bsz.X)) * plt.X.Range.Range()
+        plt.X.Range.Min -= dx
+        plt.X.Range.Max += dx</span>
 }
 
 // Thumbnail fulfills the plot.Thumbnailer interface.
@@ -40754,21 +40933,34 @@ func (eb *YErrorBars) Plot(plt *plot.Plot) <span class="cov8" title="1">{
         nv := len(eb.X)
         eb.PX = make([]float32, nv)
         eb.PY = make([]float32, nv)
-        eb.Style.Line.SetStroke(plt)
+
+        minX, maxX := plt.PX(plt.X.DataRange.Min), plt.PX(plt.X.DataRange.Max)
+        var minY, maxY float32
+        if eb.Style.RightY </span><span class="cov0" title="0">{
+                minY, maxY = plt.PYR(plt.YR.DataRange.Max), plt.PYR(plt.YR.DataRange.Min)
+        }</span> else<span class="cov8" title="1"> {
+                minY, maxY = plt.PY(plt.Y.DataRange.Max), plt.PY(plt.Y.DataRange.Min)
+        }</span>
+
+        <span class="cov8" title="1">eb.Style.Line.SetStroke(plt)
         for i, y := range eb.Y </span><span class="cov8" title="1">{
                 x := plt.PX(eb.X.Float1D(i))
                 if math32.IsNaN(x) || math.IsNaN(y) </span><span class="cov0" title="0">{
                         continue</span>
                 }
-                <span class="cov8" title="1">ylow := float32(eb.Low[i])
-                yhigh := float32(eb.High[i])
+                <span class="cov8" title="1">if x &lt; minX || x &gt; maxX </span><span class="cov0" title="0">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">ylow := plt.PY(y - math.Abs(eb.Low[i]))
+                yhigh := plt.PY(y + math.Abs(eb.High[i]))
                 if math32.IsNaN(ylow) || math32.IsNaN(yhigh) </span><span class="cov0" title="0">{
                         continue</span>
                 }
-                <span class="cov8" title="1">ylow = plt.PY(y - float64(math32.Abs(ylow)))
-                yhigh = plt.PY(y + float64(math32.Abs(yhigh)))
+                <span class="cov8" title="1">if ylow &lt; minY || yhigh &gt; maxY </span><span class="cov0" title="0">{
+                        continue</span>
+                }
 
-                eb.PX[i] = x
+                <span class="cov8" title="1">eb.PX[i] = x
                 eb.PY[i] = yhigh
 
                 pc.MoveTo(x, ylow)
@@ -40784,18 +40976,27 @@ func (eb *YErrorBars) Plot(plt *plot.Plot) <span class="cov8" title="1">{
 }
 
 // UpdateRange updates the given ranges.
-func (eb *YErrorBars) UpdateRange(plt *plot.Plot, x, y, yr, z, size *minmax.F64) <span class="cov8" title="1">{
+func (eb *YErrorBars) UpdateRange(plt *plot.Plot) <span class="cov8" title="1">{
+        yax := &amp;plt.Y
         if eb.Style.RightY </span><span class="cov0" title="0">{
-                y = yr
+                yax = &amp;plt.YR
         }</span>
-        <span class="cov8" title="1">plot.Range(eb.X, x)
-        plot.RangeClamp(eb.Y, y, &amp;eb.Style.Range)
+        <span class="cov8" title="1">plot.Range(eb.X, &amp;plt.X.Range)
+        plot.Range(eb.Y, &amp;yax.Range)
+
         for i, yv := range eb.Y </span><span class="cov8" title="1">{
                 ylow := yv - math.Abs(eb.Low[i])
                 yhigh := yv + math.Abs(eb.High[i])
-                y.FitInRange(minmax.F64{ylow, yhigh})
-        }</span>
-        <span class="cov8" title="1">return</span>
+                if math.IsNaN(ylow) || math.IsNaN(yhigh) </span><span class="cov0" title="0">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">yax.Range.FitInRange(minmax.F64{ylow, yhigh})</span>
+        }
+
+        <span class="cov8" title="1">plot.RangeLogic(plt.Style.OutOfRange, &amp;plt.X.Range, &amp;plt.Style.XAxis.Range)
+        plt.X.DataRange = plt.X.Range
+        plot.RangeLogic(plt.Style.OutOfRange, &amp;yax.Range, &amp;eb.Style.Range)
+        yax.DataRange = yax.Range</span>
 }
 
 //////// XErrorBars
@@ -40885,13 +41086,34 @@ func (eb *XErrorBars) Plot(plt *plot.Plot) <span class="cov8" title="1">{
         nv := len(eb.X)
         eb.PX = make([]float32, nv)
         eb.PY = make([]float32, nv)
-        eb.Style.Line.SetStroke(plt)
+
+        minX, maxX := plt.PX(plt.X.DataRange.Min), plt.PX(plt.X.DataRange.Max)
+        var minY, maxY float32
+        if eb.Style.RightY </span><span class="cov0" title="0">{
+                minY, maxY = plt.PYR(plt.YR.DataRange.Max), plt.PYR(plt.YR.DataRange.Min)
+        }</span> else<span class="cov8" title="1"> {
+                minY, maxY = plt.PY(plt.Y.DataRange.Max), plt.PY(plt.Y.DataRange.Min)
+        }</span>
+
+        <span class="cov8" title="1">eb.Style.Line.SetStroke(plt)
         for i, x := range eb.X </span><span class="cov8" title="1">{
                 y := plt.PY(eb.Y.Float1D(i))
-                xlow := plt.PX(x - math.Abs(eb.Low[i]))
+                if math32.IsNaN(y) || math.IsNaN(x) </span><span class="cov0" title="0">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">if y &lt; minY || y &gt; maxY </span><span class="cov0" title="0">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">xlow := plt.PX(x - math.Abs(eb.Low[i]))
                 xhigh := plt.PX(x + math.Abs(eb.High[i]))
+                if math32.IsNaN(xlow) || math32.IsNaN(xhigh) </span><span class="cov0" title="0">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">if xlow &lt; minX || xhigh &gt; maxX </span><span class="cov0" title="0">{
+                        continue</span>
+                }
 
-                eb.PX[i] = xhigh
+                <span class="cov8" title="1">eb.PX[i] = xhigh
                 eb.PY[i] = y
 
                 pc.MoveTo(xlow, y)
@@ -40902,23 +41124,32 @@ func (eb *XErrorBars) Plot(plt *plot.Plot) <span class="cov8" title="1">{
 
                 pc.MoveTo(xhigh, y-cw)
                 pc.LineTo(xhigh, y+cw)
-                pc.Draw()
-        }</span>
+                pc.Draw()</span>
+        }
 }
 
 // UpdateRange updates the given ranges.
-func (eb *XErrorBars) UpdateRange(plt *plot.Plot, x, y, yr, z, size *minmax.F64) <span class="cov8" title="1">{
+func (eb *XErrorBars) UpdateRange(plt *plot.Plot) <span class="cov8" title="1">{
+        yax := &amp;plt.Y
         if eb.Style.RightY </span><span class="cov0" title="0">{
-                y = yr
+                yax = &amp;plt.YR
         }</span>
-        <span class="cov8" title="1">plot.RangeClamp(eb.X, x, &amp;eb.Style.Range)
-        plot.RangeClamp(eb.Y, y, &amp;eb.yrange)
+        <span class="cov8" title="1">plot.Range(eb.X, &amp;plt.X.Range)
+        plot.Range(eb.Y, &amp;yax.Range)
         for i, xv := range eb.X </span><span class="cov8" title="1">{
                 xlow := xv - math.Abs(eb.Low[i])
                 xhigh := xv + math.Abs(eb.High[i])
-                x.FitInRange(minmax.F64{xlow, xhigh})
-        }</span>
-        <span class="cov8" title="1">return</span>
+                if math.IsNaN(xlow) || math.IsNaN(xhigh) </span><span class="cov0" title="0">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">plt.X.Range.FitInRange(minmax.F64{xlow, xhigh})</span>
+        }
+
+        <span class="cov8" title="1">plot.RangeLogic(plt.Style.OutOfRange, &amp;plt.X.Range, &amp;plt.Style.XAxis.Range)
+        plt.X.DataRange = plt.X.Range
+
+        plot.RangeLogic(plt.Style.OutOfRange, &amp;yax.Range, &amp;eb.Style.Range)
+        yax.DataRange = yax.Range</span>
 }
 </pre>
 		
@@ -40930,6 +41161,7 @@ package plots
 
 import (
         "image"
+        "math"
 
         "cogentcore.org/core/math32"
         "cogentcore.org/core/math32/minmax"
@@ -41028,8 +41260,17 @@ func (lb *Labels) Plot(plt *plot.Plot) <span class="cov8" title="1">{
         pc := plt.Painter
         uc := &amp;pc.UnitContext
         lb.PX = plot.PlotX(plt, lb.X)
-        lb.PY = plot.PlotY(plt, lb.Y)
-        st := &amp;lb.Style.Text
+        minX, maxX := plt.PX(plt.X.DataRange.Min), plt.PX(plt.X.DataRange.Max)
+        var minY, maxY float32
+        if lb.Style.RightY </span><span class="cov0" title="0">{
+                lb.PY = plot.PlotYR(plt, lb.Y)
+                // flipped due to Y flip
+                minY, maxY = plt.PYR(plt.YR.DataRange.Max), plt.PYR(plt.YR.DataRange.Min)
+        }</span> else<span class="cov8" title="1"> {
+                lb.PY = plot.PlotY(plt, lb.Y)
+                minY, maxY = plt.PY(plt.Y.DataRange.Max), plt.PY(plt.Y.DataRange.Min)
+        }</span>
+        <span class="cov8" title="1">st := &amp;lb.Style.Text
         st.Offset.ToDots(uc)
         var ltxt plot.Text
         ltxt.Defaults()
@@ -41050,6 +41291,9 @@ func (lb *Labels) Plot(plt *plot.Plot) <span class="cov8" title="1">{
                 if math32.IsNaN(ptx) || math32.IsNaN(pty) </span><span class="cov8" title="1">{
                         continue</span>
                 }
+                <span class="cov8" title="1">if ptx &lt; minX || ptx &gt; maxX || pty &lt; minY || pty &gt; maxY </span><span class="cov0" title="0">{
+                        continue</span>
+                }
                 <span class="cov8" title="1">ltxt.Text = label
                 ltxt.Config(plt)
                 tht := ltxt.Size().Y
@@ -41058,16 +41302,18 @@ func (lb *Labels) Plot(plt *plot.Plot) <span class="cov8" title="1">{
 }
 
 // UpdateRange updates the given ranges.
-func (lb *Labels) UpdateRange(plt *plot.Plot, x, y, yr, z, size *minmax.F64) <span class="cov8" title="1">{
+func (lb *Labels) UpdateRange(plt *plot.Plot) <span class="cov8" title="1">{
+        yax := &amp;plt.Y
         if lb.Style.RightY </span><span class="cov0" title="0">{
-                y = yr
+                yax = &amp;plt.YR
         }</span>
-        // todo: include point sizes!
-        <span class="cov8" title="1">plot.Range(lb.X, x)
-        plot.RangeClamp(lb.Y, y, &amp;lb.Style.Range)
-        pxToData := math32.FromPoint(plt.PaintBox.Size())
-        pxToData.X = float32(x.Range()) / pxToData.X
-        pxToData.Y = float32(y.Range()) / pxToData.Y
+        <span class="cov8" title="1">plot.Range(lb.X, &amp;plt.X.Range)
+        plot.Range(lb.Y, &amp;yax.Range)
+
+        var pxToData math32.Vector2
+        bsz := plt.DataBox()
+        pxToData.X = float32(plt.X.Range.Range()) / float32(bsz.X)
+        pxToData.Y = float32(yax.Range.Range()) / float32(bsz.Y)
         st := &amp;lb.Style.Text
         var ltxt plot.Text
         ltxt.Style = *st
@@ -41075,17 +41321,26 @@ func (lb *Labels) UpdateRange(plt *plot.Plot, x, y, yr, z, size *minmax.F64) <sp
                 if label == "" </span><span class="cov0" title="0">{
                         continue</span>
                 }
+                <span class="cov8" title="1">xv := lb.X[i]
+                yv := lb.Y[i]
+                if math.IsNaN(xv) || math.IsNaN(yv) </span><span class="cov8" title="1">{
+                        continue</span>
+                }
                 <span class="cov8" title="1">ltxt.Text = label
                 ltxt.Config(plt)
                 tht := pxToData.Y * ltxt.Size().Y
                 twd := 1.1 * pxToData.X * ltxt.Size().X
-                xv := lb.X[i]
-                yv := lb.Y[i]
                 maxx := xv + float64(pxToData.X*st.Offset.X.Dots+twd)
                 maxy := yv + float64(pxToData.Y*st.Offset.Y.Dots+tht) // y is up here
-                x.FitInRange(minmax.F64{xv, maxx})
-                y.FitInRange(minmax.F64{yv, maxy})</span>
+                plt.X.Range.FitInRange(minmax.F64{xv, maxx})
+                yax.Range.FitInRange(minmax.F64{yv, maxy})</span>
         }
+
+        <span class="cov8" title="1">plot.RangeLogic(plt.Style.OutOfRange, &amp;plt.X.Range, &amp;plt.Style.XAxis.Range)
+        plt.X.DataRange = plt.X.Range
+
+        plot.RangeLogic(plt.Style.OutOfRange, &amp;yax.Range, &amp;lb.Style.Range)
+        yax.DataRange = yax.Range</span>
 }
 </pre>
 		
@@ -41107,7 +41362,6 @@ import (
         "math"
 
         "cogentcore.org/core/math32"
-        "cogentcore.org/core/math32/minmax"
         "cogentcore.org/lab/plot"
         "cogentcore.org/lab/tensor"
 )
@@ -41248,41 +41502,53 @@ func (ln *XY) Data() (data plot.Data, pixX, pixY []float32) <span class="cov0" t
 // Plot does the drawing, implementing the plot.Plotter interface.
 func (ln *XY) Plot(plt *plot.Plot) <span class="cov8" title="1">{
         ln.PX = plot.PlotX(plt, ln.X)
-        var minY float32
+        minX, maxX := plt.PX(plt.X.DataRange.Min), plt.PX(plt.X.DataRange.Max)
+        var minY, maxY float32
         if ln.Style.RightY </span><span class="cov8" title="1">{
                 ln.PY = plot.PlotYR(plt, ln.Y)
-                minY = plt.PYR(plt.YR.Range.Min)
+                // flipped due to Y flip
+                minY, maxY = plt.PYR(plt.YR.DataRange.Max), plt.PYR(plt.YR.DataRange.Min)
         }</span> else<span class="cov8" title="1"> {
                 ln.PY = plot.PlotY(plt, ln.Y)
-                minY = plt.PY(plt.Y.Range.Min)
+                minY, maxY = plt.PY(plt.Y.DataRange.Max), plt.PY(plt.Y.DataRange.Min)
         }</span>
         <span class="cov8" title="1">np := min(len(ln.PX), len(ln.PY))
         if np == 0 </span><span class="cov0" title="0">{
                 return
         }</span>
         <span class="cov8" title="1">pc := plt.Painter
+        oor := plt.Style.OutOfRange
+
         if ln.Style.Line.HasFill() </span><span class="cov8" title="1">{
+                botY := maxY // note: min and max are now in pixel coords, not data coords -- y flip!
                 pc.Fill.Color = ln.Style.Line.Fill
                 pc.Stroke.Color = nil
                 prevX := ln.PX[0]
-                prevY := minY
+                prevY := botY
                 hasPrev := false
                 for i, ptx := range ln.PX </span><span class="cov8" title="1">{
                         pty := ln.PY[i]
-                        if math32.IsNaN(pty) </span><span class="cov8" title="1">{ // todo: likely needs more to deal with diff cases
+                        if math32.IsNaN(pty) </span><span class="cov8" title="1">{
+                                continue</span>
+                        }
+                        <span class="cov8" title="1">if ptx &gt; maxX </span><span class="cov0" title="0">{
+                                continue</span> // could wrap around
+                        }
+                        <span class="cov8" title="1">if ptx &lt; minX </span><span class="cov0" title="0">{
+                                hasPrev = false
                                 continue</span>
                         }
                         <span class="cov8" title="1">if !hasPrev &amp;&amp; !math32.IsNaN(ptx) &amp;&amp; !math32.IsNaN(pty) </span><span class="cov8" title="1">{
-                                pc.MoveTo(ptx, minY)
+                                pc.MoveTo(ptx, botY)
                                 prevX = ptx
                                 hasPrev = true
                         }</span>
                         <span class="cov8" title="1">switch ln.Style.Line.Step </span>{
                         case plot.NoStep:<span class="cov8" title="1">
                                 if ptx &lt; prevX </span><span class="cov8" title="1">{
-                                        pc.LineTo(prevX, minY)
+                                        pc.LineTo(prevX, botY)
                                         pc.Close()
-                                        pc.MoveTo(ptx, minY)
+                                        pc.MoveTo(ptx, botY)
                                 }</span>
                                 <span class="cov8" title="1">pc.LineTo(ptx, pty)</span>
                         case plot.PreStep:<span class="cov8" title="1">
@@ -41290,18 +41556,18 @@ func (ln *XY) Plot(plt *plot.Plot) <span class="cov8" title="1">{
                                         continue</span>
                                 }
                                 <span class="cov8" title="1">if ptx &lt; prevX </span><span class="cov8" title="1">{
-                                        pc.LineTo(prevX, minY)
+                                        pc.LineTo(prevX, botY)
                                         pc.Close()
-                                        pc.MoveTo(ptx, minY)
+                                        pc.MoveTo(ptx, botY)
                                 }</span> else<span class="cov8" title="1"> {
                                         pc.LineTo(prevX, pty)
                                 }</span>
                                 <span class="cov8" title="1">pc.LineTo(ptx, pty)</span>
                         case plot.MidStep:<span class="cov8" title="1">
                                 if ptx &lt; prevX </span><span class="cov8" title="1">{
-                                        pc.LineTo(prevX, minY)
+                                        pc.LineTo(prevX, botY)
                                         pc.Close()
-                                        pc.MoveTo(ptx, minY)
+                                        pc.MoveTo(ptx, botY)
                                 }</span> else<span class="cov8" title="1"> {
                                         pc.LineTo(0.5*(prevX+ptx), prevY)
                                         pc.LineTo(0.5*(prevX+ptx), pty)
@@ -41309,9 +41575,9 @@ func (ln *XY) Plot(plt *plot.Plot) <span class="cov8" title="1">{
                                 <span class="cov8" title="1">pc.LineTo(ptx, pty)</span>
                         case plot.PostStep:<span class="cov8" title="1">
                                 if ptx &lt; prevX </span><span class="cov8" title="1">{
-                                        pc.LineTo(prevX, minY)
+                                        pc.LineTo(prevX, botY)
                                         pc.Close()
-                                        pc.MoveTo(ptx, minY)
+                                        pc.MoveTo(ptx, botY)
                                 }</span> else<span class="cov8" title="1"> {
                                         pc.LineTo(ptx, prevY)
                                 }</span>
@@ -41319,12 +41585,13 @@ func (ln *XY) Plot(plt *plot.Plot) <span class="cov8" title="1">{
                         }
                         <span class="cov8" title="1">prevX, prevY = ptx, pty</span>
                 }
-                <span class="cov8" title="1">pc.LineTo(prevX, minY)
+                <span class="cov8" title="1">pc.LineTo(prevX, botY)
                 pc.Close()
                 pc.Draw()</span>
         }
         <span class="cov8" title="1">pc.Fill.Color = nil
 
+        hasOORMarks := false
         if ln.Style.Line.SetStroke(plt) </span><span class="cov8" title="1">{
                 if plt.HighlightPlotter == ln </span><span class="cov0" title="0">{
                         pc.Stroke.Width.Dots *= 2
@@ -41339,6 +41606,24 @@ func (ln *XY) Plot(plt *plot.Plot) <span class="cov8" title="1">{
                         ptx, pty := ln.PX[i], ln.PY[i]
                         if math32.IsNaN(ptx) || math32.IsNaN(pty) </span><span class="cov8" title="1">{
                                 continue</span>
+                        }
+                        <span class="cov8" title="1">if ptx &gt; maxX </span><span class="cov0" title="0">{
+                                continue</span> // could wrap around
+                        }
+                        <span class="cov8" title="1">if ptx &lt; minX </span><span class="cov0" title="0">{
+                                hasPrev = false
+                                continue</span>
+                        }
+                        <span class="cov8" title="1">if pty &lt; minY || pty &gt; maxY </span><span class="cov8" title="1">{
+                                pty = min(pty, maxY)
+                                pty = max(pty, minY)
+                                if oor.HasMark() </span><span class="cov8" title="1">{
+                                        hasOORMarks = true
+                                }</span>
+                                <span class="cov8" title="1">if oor.HasBreak() </span><span class="cov8" title="1">{
+                                        hasPrev = false
+                                        continue</span>
+                                }
                         }
                         <span class="cov8" title="1">if ln.Style.Line.Step != plot.NoStep </span><span class="cov8" title="1">{
                                 if hasPrev &amp;&amp; ptx &gt;= prevX </span><span class="cov8" title="1">{
@@ -41366,12 +41651,35 @@ func (ln *XY) Plot(plt *plot.Plot) <span class="cov8" title="1">{
                 }
                 <span class="cov8" title="1">pc.Draw()</span>
         }
+
+        <span class="cov8" title="1">if hasOORMarks </span><span class="cov8" title="1">{
+                ln.Style.OutOfRangeMark.SetStroke(plt)
+                for i, ptx := range ln.PX </span><span class="cov8" title="1">{
+                        pty := ln.PY[i]
+                        if math32.IsNaN(ptx) || math32.IsNaN(pty) </span><span class="cov0" title="0">{
+                                continue</span>
+                        }
+                        <span class="cov8" title="1">if ptx &lt; minX || ptx &gt; maxX </span><span class="cov0" title="0">{
+                                continue</span>
+                        }
+                        <span class="cov8" title="1">if pty &gt;= minY &amp;&amp; pty &lt;= maxY </span><span class="cov8" title="1">{
+                                continue</span>
+                        }
+                        <span class="cov8" title="1">pty = min(pty, maxY)
+                        pty = max(pty, minY)
+                        ln.Style.OutOfRangeMark.DrawShape(pc, math32.Vec2(ptx, pty))</span>
+                }
+        }
+
         <span class="cov8" title="1">if ln.Style.Point.SetStroke(plt) </span><span class="cov8" title="1">{
                 origWidth := ln.Style.Point.Width
                 origSize := ln.Style.Point.Size
                 for i, ptx := range ln.PX </span><span class="cov8" title="1">{
                         pty := ln.PY[i]
-                        if math32.IsNaN(pty) </span><span class="cov8" title="1">{
+                        if math32.IsNaN(ptx) || math32.IsNaN(pty) </span><span class="cov8" title="1">{
+                                continue</span>
+                        }
+                        <span class="cov8" title="1">if ptx &lt; minX || ptx &gt; maxX || pty &lt; minY || pty &gt; maxY </span><span class="cov0" title="0">{
                                 continue</span>
                         }
                         <span class="cov8" title="1">pc.Stroke.Width = origWidth
@@ -41410,26 +41718,32 @@ func (ln *XY) Plot(plt *plot.Plot) <span class="cov8" title="1">{
 }
 
 // UpdateRange updates the given ranges.
-func (ln *XY) UpdateRange(plt *plot.Plot, x, y, yr, z, size *minmax.F64) <span class="cov8" title="1">{
+func (ln *XY) UpdateRange(plt *plot.Plot) <span class="cov8" title="1">{
+        yax := &amp;plt.Y
         if ln.Style.RightY </span><span class="cov8" title="1">{
-                y = yr
+                yax = &amp;plt.YR
         }</span>
-        <span class="cov8" title="1">plot.Range(ln.X, x)
-        if !ln.Style.Point.IsOn(plt) </span><span class="cov8" title="1">{
-                plot.RangeClamp(ln.Y, y, &amp;ln.Style.Range)
+        <span class="cov8" title="1">plot.Range(ln.X, &amp;plt.X.Range)
+        plot.Range(ln.Y, &amp;yax.Range)
+
+        plot.RangeLogic(plt.Style.OutOfRange, &amp;plt.X.Range, &amp;plt.Style.XAxis.Range)
+        plt.X.DataRange = plt.X.Range
+        yFits := plot.RangeLogic(plt.Style.OutOfRange, &amp;yax.Range, &amp;ln.Style.Range)
+        yax.DataRange = yax.Range
+
+        ln.Style.OutOfRangeMark.IsOn(plt) // does dots
+        if !ln.Style.Point.IsOn(plt) &amp;&amp; (!plt.Style.OutOfRange.HasMark() || yFits) </span><span class="cov8" title="1">{
                 return
         }</span>
-        <span class="cov8" title="1">plot.Range(ln.Y, y)
-        psz := ln.Style.Point.Size.Dots
-        ptb := plt.PaintBox
-        dy := (float64(psz) / float64(ptb.Size().Y)) * y.Range()
-        y.Min -= dy
-        y.Max += dy
-        y.Min, y.Max = ln.Style.Range.Clamp(y.Min, y.Max)
-        dx := (float64(psz) / float64(ptb.Size().X)) * x.Range()
-        x.Min -= dx
-        x.Max += dx
-        plot.Range(ln.Size, size)</span>
+        <span class="cov8" title="1">psz := max(ln.Style.Point.Size.Dots, ln.Style.OutOfRangeMark.Size.Dots)
+        bsz := plt.DataBox()
+        dy := (float64(psz) / float64(bsz.Y)) * yax.Range.Range()
+        yax.Range.Min -= dy
+        yax.Range.Max += dy
+        dx := (float64(psz) / float64(bsz.X)) * plt.X.Range.Range()
+        plt.X.Range.Min -= dx
+        plt.X.Range.Max += dx
+        plot.Range(ln.Size, &amp;plt.SizeAxis.Range)</span>
 }
 
 // Thumbnail returns the thumbnail, implementing the plot.Thumbnailer interface.
@@ -41470,7 +41784,6 @@ import (
         "fmt"
 
         "cogentcore.org/core/base/errors"
-        "cogentcore.org/core/math32/minmax"
 )
 
 // Plotter is an interface that wraps the Plot method.
@@ -41481,7 +41794,7 @@ type Plotter interface {
         Plot(pt *Plot)
 
         // UpdateRange updates the given ranges.
-        UpdateRange(plt *Plot, x, y, yr, z, size *minmax.F64)
+        UpdateRange(plt *Plot)
 
         // Data returns the data by roles for this plot, for both the original
         // data and the pixel-transformed X,Y coordinates for that data.
@@ -41791,6 +42104,7 @@ package plot
 
 import (
         "cogentcore.org/core/base/metadata"
+        "cogentcore.org/core/colors"
         "cogentcore.org/core/math32/minmax"
         "cogentcore.org/core/styles/units"
         "cogentcore.org/lab/table"
@@ -41823,6 +42137,7 @@ type Style struct { //types:add -setters
         Group string
 
         // Range is the effective range of data to plot, where either end can be fixed.
+        // See [OutofRange] for plotting behavior for data outside of fixed range.
         Range minmax.Range64 `display:"inline"`
 
         // Label provides an alternative label to use for axis, if set.
@@ -41854,6 +42169,9 @@ type Style struct { //types:add -setters
 
         // Width has various plot width properties.
         Width WidthStyle `display:"inline"`
+
+        // OutOfRangeMark has style properties for drawing points when out of range.
+        OutOfRangeMark PointStyle `display:"add-fields"`
 }
 
 // NewStyle returns a new Style object with defaults applied.
@@ -41869,6 +42187,9 @@ func (st *Style) Defaults() <span class="cov8" title="1">{
         st.Point.Defaults()
         st.Text.Defaults()
         st.Width.Defaults()
+        st.OutOfRangeMark.Defaults()
+        st.OutOfRangeMark.Color = colors.Scheme.Error.Base
+        st.OutOfRangeMark.Shape = Cross
 }</span>
 
 // WidthStyle contains various plot width properties relevant across
@@ -42022,6 +42343,35 @@ const (
         // On means to override the default and turn On.
         On
 )
+
+// OutOfRange specifies how to plot out-of-range values.
+type OutOfRange int32 //enums:enum
+
+const (
+        // Stretch stretches the range to include all values,
+        // avoiding the problem of out-of-range values entirely.
+        Stretch OutOfRange = iota
+
+        // Mark renders a marker for out-of-range values, but does not break
+        // continuous line elements.
+        Mark
+
+        // Break breaks any continuous line elements, but does not render
+        // a marker, for out-of-range values.
+        Break
+
+        // BreakMark breaks any continuous line elements and renders a marker
+        // for out-of-range values
+        BreakMark
+)
+
+func (or OutOfRange) HasMark() bool <span class="cov0" title="0">{
+        return or == BreakMark || or == Mark
+}</span>
+
+func (or OutOfRange) HasBreak() bool <span class="cov0" title="0">{
+        return or == BreakMark || or == Break
+}</span>
 </pre>
 		
 		<pre class="file" id="file170" style="display: none">// Copyright (c) 2024, Cogent Core. All rights reserved.
@@ -42478,8 +42828,6 @@ func (tx *Text) Config(pt *Plot) <span class="cov8" title="1">{
                 tx.Style.Align = styles.End
         }</span>
         <span class="cov8" title="1">ts.ToDots(uc)
-        // fmt.Printf("%p\n", pt.Painter)
-        // fmt.Println("tdots:", ts.FontSize.Dots)
         tx.Style.Padding.ToDots(uc)
         txln := float32(len(tx.Text))
         fht := tx.textStyle.FontHeight(fs)
@@ -42894,7 +43242,7 @@ func (t *AxisStyle) SetTickLine(v LineStyle) *AxisStyle <span class="cov0" title
 // TickLength is the length of tick lines.
 func (t *AxisStyle) SetTickLength(v units.Value) *AxisStyle <span class="cov0" title="0">{ t.TickLength = v; return t }</span>
 
-var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.Axis", IDName: "axis", Doc: "Axis represents either a horizontal or vertical axis of a plot.\nThis is the \"internal\" data structure and should not be used for styling.", Fields: []types.Field{{Name: "Range", Doc: "Range has the Min, Max range of values for the axis (in raw data units.)"}, {Name: "Axis", Doc: "specifies which axis this is: X, Y or Z."}, {Name: "RightY", Doc: "For a Y axis, this puts the axis on the right (i.e., the second Y axis)."}, {Name: "Label", Doc: "Label for the axis."}, {Name: "Style", Doc: "Style has the style parameters for the Axis,\ncopied from [PlotStyle] source."}, {Name: "TickText", Doc: "TickText is used for rendering the tick text labels."}, {Name: "Ticker", Doc: "Ticker generates the tick marks. Any tick marks\nreturned by the Marker function that are not in\nrange of the axis are not drawn."}, {Name: "Scale", Doc: "Scale transforms a value given in the data coordinate system\nto the normalized coordinate system of the axis—its distance\nalong the axis as a fraction of the axis range."}, {Name: "AutoRescale", Doc: "AutoRescale enables an axis to automatically adapt its minimum\nand maximum boundaries, according to its underlying Ticker."}, {Name: "ticks", Doc: "cached list of ticks, set in size"}}})
+var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.Axis", IDName: "axis", Doc: "Axis represents either a horizontal or vertical axis of a plot.\nThis is the \"internal\" data structure and should not be used for styling.", Fields: []types.Field{{Name: "Range", Doc: "Range has the full Min, Max range of values for the axis\n(in raw data units). This includes extra space needed for plotting."}, {Name: "DataRange", Doc: "DataRange has the Min, Max range for the actual data values\nfor the axis (in raw data units), *exclusive* of extra plotting space.\nThis is used for OutOfRange clipping."}, {Name: "Axis", Doc: "specifies which axis this is: X, Y or Z."}, {Name: "RightY", Doc: "For a Y axis, this puts the axis on the right (i.e., the second Y axis)."}, {Name: "Label", Doc: "Label for the axis."}, {Name: "Style", Doc: "Style has the style parameters for the Axis,\ncopied from [PlotStyle] source."}, {Name: "TickText", Doc: "TickText is used for rendering the tick text labels."}, {Name: "Ticker", Doc: "Ticker generates the tick marks. Any tick marks\nreturned by the Marker function that are not in\nrange of the axis are not drawn."}, {Name: "Scale", Doc: "Scale transforms a value given in the data coordinate system\nto the normalized coordinate system of the axis—its distance\nalong the axis as a fraction of the axis range."}, {Name: "AutoRescale", Doc: "AutoRescale enables an axis to automatically adapt its minimum\nand maximum boundaries, according to its underlying Ticker."}, {Name: "ticks", Doc: "cached list of ticks, set in size"}}})
 
 var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.Normalizer", IDName: "normalizer", Doc: "Normalizer rescales values from the data coordinate system to the\nnormalized coordinate system.", Methods: []types.Method{{Name: "Normalize", Doc: "Normalize transforms a value x in the data coordinate system to\nthe normalized coordinate system.", Args: []string{"min", "max", "x"}, Returns: []string{"float64"}}}})
 
@@ -43024,7 +43372,7 @@ func (t *XAxisStyle) SetRange(v minmax.Range64) *XAxisStyle <span class="cov0" t
 // Linear, Log, Inverted
 func (t *XAxisStyle) SetScale(v AxisScales) *XAxisStyle <span class="cov0" title="0">{ t.Scale = v; return t }</span>
 
-var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.PlotStyle", IDName: "plot-style", Doc: "PlotStyle has overall plot level styling properties.\nSome properties provide defaults for individual elements, which can\nthen be overwritten by element-level properties.", Directives: []types.Directive{{Tool: "types", Directive: "add", Args: []string{"-setters"}}}, Fields: []types.Field{{Name: "Title", Doc: "Title is the overall title of the plot."}, {Name: "TitleStyle", Doc: "TitleStyle is the text styling parameters for the title."}, {Name: "Background", Doc: "Background is the background of the plot.\nThe default is [colors.Scheme.Surface]."}, {Name: "Scale", Doc: "Scale multiplies the plot DPI value, to change the overall scale\nof the rendered plot.  Larger numbers produce larger scaling.\nTypically use larger numbers when generating plots for inclusion in\ndocuments or other cases where the overall plot size will be small."}, {Name: "Legend", Doc: "Legend has the styling properties for the Legend."}, {Name: "Axis", Doc: "Axis has the styling properties for the Axis associated with this Data."}, {Name: "XAxis", Doc: "XAxis has plot-level properties specific to the XAxis."}, {Name: "YAxisLabel", Doc: "YAxisLabel is the optional label to use for the YAxis instead of the default."}, {Name: "SizeAxis", Doc: "SizeAxis has plot-level properties specific to the Size virtual axis."}, {Name: "LinesOn", Doc: "LinesOn determines whether lines are plotted by default at the overall,\nPlot level, for elements that plot lines (e.g., plots.XY)."}, {Name: "LineWidth", Doc: "LineWidth sets the default line width for data plotting lines at the\noverall Plot level."}, {Name: "PointsOn", Doc: "PointsOn determines whether points are plotted by default at the\noverall Plot level, for elements that plot points (e.g., plots.XY)."}, {Name: "PointSize", Doc: "PointSize sets the default point size at the overall Plot level."}, {Name: "LabelSize", Doc: "LabelSize sets the default label text size at the overall Plot level."}, {Name: "BarWidth", Doc: "BarWidth for Bar plot sets the default width of the bars,\nwhich should be less than the Stride (1 typically) to prevent\nbar overlap. Defaults to .8."}, {Name: "ShowErrors", Doc: "ShowErrors can be set to have Plot configuration errors reported.\nThis is particularly important for table-driven plots (e.g., [plotcore.Editor]),\nbut it is not on by default because often there are transitional states\nwith known errors that can lead to false alarms."}}})
+var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.PlotStyle", IDName: "plot-style", Doc: "PlotStyle has overall plot level styling properties.\nSome properties provide defaults for individual elements, which can\nthen be overwritten by element-level properties.", Directives: []types.Directive{{Tool: "types", Directive: "add", Args: []string{"-setters"}}}, Fields: []types.Field{{Name: "Title", Doc: "Title is the overall title of the plot."}, {Name: "TitleStyle", Doc: "TitleStyle is the text styling parameters for the title."}, {Name: "Background", Doc: "Background is the background of the plot.\nThe default is [colors.Scheme.Surface]."}, {Name: "Scale", Doc: "Scale multiplies the plot DPI value, to change the overall scale\nof the rendered plot.  Larger numbers produce larger scaling.\nTypically use larger numbers when generating plots for inclusion in\ndocuments or other cases where the overall plot size will be small."}, {Name: "Legend", Doc: "Legend has the styling properties for the Legend."}, {Name: "Axis", Doc: "Axis has the styling properties for the Axis associated with this Data."}, {Name: "XAxis", Doc: "XAxis has plot-level properties specific to the XAxis."}, {Name: "YAxisLabel", Doc: "YAxisLabel is the optional label to use for the YAxis instead of the default."}, {Name: "SizeAxis", Doc: "SizeAxis has plot-level properties specific to the Size virtual axis."}, {Name: "LinesOn", Doc: "LinesOn determines whether lines are plotted by default at the overall,\nPlot level, for elements that plot lines (e.g., plots.XY)."}, {Name: "LineWidth", Doc: "LineWidth sets the default line width for data plotting lines at the\noverall Plot level."}, {Name: "PointsOn", Doc: "PointsOn determines whether points are plotted by default at the\noverall Plot level, for elements that plot points (e.g., plots.XY)."}, {Name: "OutOfRange", Doc: "OutOfRange specifies how to handle out-of-range values, when a\nrange has been set with fixed Min or Max values that exclude some\ndata points."}, {Name: "PointSize", Doc: "PointSize sets the default point size at the overall Plot level."}, {Name: "LabelSize", Doc: "LabelSize sets the default label text size at the overall Plot level."}, {Name: "BarWidth", Doc: "BarWidth for Bar plot sets the default width of the bars,\nwhich should be less than the Stride (1 typically) to prevent\nbar overlap. Defaults to .8."}, {Name: "ShowErrors", Doc: "ShowErrors can be set to have Plot configuration errors reported.\nThis is particularly important for table-driven plots (e.g., [plotcore.Editor]),\nbut it is not on by default because often there are transitional states\nwith known errors that can lead to false alarms."}}})
 
 // SetTitle sets the [PlotStyle.Title]:
 // Title is the overall title of the plot.
@@ -43081,6 +43429,12 @@ func (t *PlotStyle) SetLineWidth(v units.Value) *PlotStyle <span class="cov0" ti
 // overall Plot level, for elements that plot points (e.g., plots.XY).
 func (t *PlotStyle) SetPointsOn(v DefaultOffOn) *PlotStyle <span class="cov0" title="0">{ t.PointsOn = v; return t }</span>
 
+// SetOutOfRange sets the [PlotStyle.OutOfRange]:
+// OutOfRange specifies how to handle out-of-range values, when a
+// range has been set with fixed Min or Max values that exclude some
+// data points.
+func (t *PlotStyle) SetOutOfRange(v OutOfRange) *PlotStyle <span class="cov0" title="0">{ t.OutOfRange = v; return t }</span>
+
 // SetPointSize sets the [PlotStyle.PointSize]:
 // PointSize sets the default point size at the overall Plot level.
 func (t *PlotStyle) SetPointSize(v units.Value) *PlotStyle <span class="cov0" title="0">{ t.PointSize = v; return t }</span>
@@ -43106,7 +43460,7 @@ var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.PanZoom", I
 
 var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.Plot", IDName: "plot", Doc: "Plot is the basic type representing a plot.\nIt renders into its own image.RGBA Pixels image,\nand can also save a corresponding SVG version.", Fields: []types.Field{{Name: "Title", Doc: "Title of the plot"}, {Name: "Style", Doc: "Style has the styling properties for the plot.\nAll end-user configuration should be put in here,\nrather than modifying other fields directly on the plot."}, {Name: "StandardTextStyle", Doc: "standard text style with default options"}, {Name: "X", Doc: "X, Y, YR, and Z are the horizontal, vertical, right vertical, and depth axes\nof the plot respectively. These are the actual compiled\nstate data and should not be used for styling: use Style."}, {Name: "Y", Doc: "X, Y, YR, and Z are the horizontal, vertical, right vertical, and depth axes\nof the plot respectively. These are the actual compiled\nstate data and should not be used for styling: use Style."}, {Name: "YR", Doc: "X, Y, YR, and Z are the horizontal, vertical, right vertical, and depth axes\nof the plot respectively. These are the actual compiled\nstate data and should not be used for styling: use Style."}, {Name: "Z", Doc: "X, Y, YR, and Z are the horizontal, vertical, right vertical, and depth axes\nof the plot respectively. These are the actual compiled\nstate data and should not be used for styling: use Style."}, {Name: "SizeAxis", Doc: "SizeAxis is a virtual axis for the Size data role."}, {Name: "Legend", Doc: "Legend is the plot's legend."}, {Name: "Plotters", Doc: "Plotters are drawn by calling their Plot method after the axes are drawn."}, {Name: "PanZoom", Doc: "PanZoom provides post-styling pan and zoom range factors."}, {Name: "HighlightPlotter", Doc: "HighlightPlotter is the Plotter to highlight. Used for mouse hovering for example.\nIt is the responsibility of the Plotter Plot function to implement highlighting."}, {Name: "HighlightIndex", Doc: "HighlightIndex is the index of the data point to highlight, for HighlightPlotter."}, {Name: "TextShaper", Doc: "TextShaper for shaping text. Can set to a shared external one,\nor else the shared plotShaper is used under a mutex lock during Render."}, {Name: "PaintBox", Doc: "PaintBox is the bounding box for the plot within the Paint.\nFor standalone, it is the size of the image."}, {Name: "PlotBox", Doc: "Current local plot bounding box in image coordinates, for computing\nplotting coordinates."}, {Name: "Painter", Doc: "Painter is the current painter being used,\nwhich is only valid during rendering, and is set by Draw function.\nIt needs to be exported for different plot types in other packages."}, {Name: "unitContext", Doc: "unitContext is current unit context, only valid during rendering."}}})
 
-var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.Plotter", IDName: "plotter", Doc: "Plotter is an interface that wraps the Plot method.\nStandard implementations of Plotter are in the [plots] package.", Methods: []types.Method{{Name: "Plot", Doc: "Plot draws the data to the Plot Paint.", Args: []string{"pt"}}, {Name: "UpdateRange", Doc: "UpdateRange updates the given ranges.", Args: []string{"plt", "x", "y", "yr", "z", "size"}}, {Name: "Data", Doc: "Data returns the data by roles for this plot, for both the original\ndata and the pixel-transformed X,Y coordinates for that data.\nThis allows a GUI interface to inspect data etc.", Returns: []string{"data", "pixX", "pixY"}}, {Name: "Stylers", Doc: "Stylers returns the styler functions for this element.", Returns: []string{"Stylers"}}, {Name: "ApplyStyle", Doc: "ApplyStyle applies any stylers to this element,\nfirst initializing from the given global plot style, which has\nalready been styled with defaults and all the plot element stylers.", Args: []string{"plotStyle", "idx"}}}})
+var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.Plotter", IDName: "plotter", Doc: "Plotter is an interface that wraps the Plot method.\nStandard implementations of Plotter are in the [plots] package.", Methods: []types.Method{{Name: "Plot", Doc: "Plot draws the data to the Plot Paint.", Args: []string{"pt"}}, {Name: "UpdateRange", Doc: "UpdateRange updates the given ranges.", Args: []string{"plt"}}, {Name: "Data", Doc: "Data returns the data by roles for this plot, for both the original\ndata and the pixel-transformed X,Y coordinates for that data.\nThis allows a GUI interface to inspect data etc.", Returns: []string{"data", "pixX", "pixY"}}, {Name: "Stylers", Doc: "Stylers returns the styler functions for this element.", Returns: []string{"Stylers"}}, {Name: "ApplyStyle", Doc: "ApplyStyle applies any stylers to this element,\nfirst initializing from the given global plot style, which has\nalready been styled with defaults and all the plot element stylers.", Args: []string{"plotStyle", "idx"}}}})
 
 var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.PlotterType", IDName: "plotter-type", Doc: "PlotterType registers a Plotter so that it can be created with appropriate data.", Fields: []types.Field{{Name: "Name", Doc: "Name of the plot type."}, {Name: "Doc", Doc: "Doc is the documentation for this Plotter."}, {Name: "Required", Doc: "Required Data roles for this plot. Data for these Roles must be provided."}, {Name: "Optional", Doc: "Optional Data roles for this plot."}, {Name: "New", Doc: "New returns a new plotter of this type with given data in given roles."}}})
 
@@ -43154,7 +43508,7 @@ func (t *PointStyle) SetSize(v units.Value) *PointStyle <span class="cov0" title
 
 var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.Shapes", IDName: "shapes", Doc: "Shapes has the options for how to draw points in the plot."})
 
-var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.Style", IDName: "style", Doc: "Style contains the plot styling properties relevant across\nmost plot types. These properties apply to individual plot elements\nwhile the Plot properties applies to the overall plot itself.", Directives: []types.Directive{{Tool: "types", Directive: "add", Args: []string{"-setters"}}}, Fields: []types.Field{{Name: "Plot", Doc: "Plot has overall plot-level properties, which can be set by any\nplot element, and are updated first, before applying element-wise styles."}, {Name: "On", Doc: "On specifies whether to plot this item, for table-based plots."}, {Name: "Plotter", Doc: "Plotter is the type of plotter to use in plotting this data,\nfor [plot.NewTablePlot] [table.Table] driven plots.\nBlank means use default ([plots.XY] is overall default)."}, {Name: "Role", Doc: "Role specifies how a particular column of data should be used,\nfor [plot.NewTablePlot] [table.Table] driven plots."}, {Name: "Group", Doc: "Group specifies a group of related data items,\nfor [plot.NewTablePlot] [table.Table] driven plots,\nwhere different columns of data within the same Group play different Roles."}, {Name: "Range", Doc: "Range is the effective range of data to plot, where either end can be fixed."}, {Name: "Label", Doc: "Label provides an alternative label to use for axis, if set."}, {Name: "NoLegend", Doc: "NoLegend excludes this item from the legend when it otherwise would be included,\nfor [plot.NewTablePlot] [table.Table] driven plots.\nRole = Y values are included in the Legend by default."}, {Name: "RightY", Doc: "RightY specifies that this should use the right-side alternate Y axis."}, {Name: "NTicks", Doc: "NTicks sets the desired number of ticks for the axis, if &gt; 0."}, {Name: "LabelSkip", Doc: "LabelSkip is the number of data points to skip between Labels.\n0 means plot the Label at every point."}, {Name: "Line", Doc: "Line has style properties for drawing lines."}, {Name: "Point", Doc: "Point has style properties for drawing points."}, {Name: "Text", Doc: "Text has style properties for rendering text."}, {Name: "Width", Doc: "Width has various plot width properties."}}})
+var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.Style", IDName: "style", Doc: "Style contains the plot styling properties relevant across\nmost plot types. These properties apply to individual plot elements\nwhile the Plot properties applies to the overall plot itself.", Directives: []types.Directive{{Tool: "types", Directive: "add", Args: []string{"-setters"}}}, Fields: []types.Field{{Name: "Plot", Doc: "Plot has overall plot-level properties, which can be set by any\nplot element, and are updated first, before applying element-wise styles."}, {Name: "On", Doc: "On specifies whether to plot this item, for table-based plots."}, {Name: "Plotter", Doc: "Plotter is the type of plotter to use in plotting this data,\nfor [plot.NewTablePlot] [table.Table] driven plots.\nBlank means use default ([plots.XY] is overall default)."}, {Name: "Role", Doc: "Role specifies how a particular column of data should be used,\nfor [plot.NewTablePlot] [table.Table] driven plots."}, {Name: "Group", Doc: "Group specifies a group of related data items,\nfor [plot.NewTablePlot] [table.Table] driven plots,\nwhere different columns of data within the same Group play different Roles."}, {Name: "Range", Doc: "Range is the effective range of data to plot, where either end can be fixed.\nSee [OutofRange] for plotting behavior for data outside of fixed range."}, {Name: "Label", Doc: "Label provides an alternative label to use for axis, if set."}, {Name: "NoLegend", Doc: "NoLegend excludes this item from the legend when it otherwise would be included,\nfor [plot.NewTablePlot] [table.Table] driven plots.\nRole = Y values are included in the Legend by default."}, {Name: "RightY", Doc: "RightY specifies that this should use the right-side alternate Y axis."}, {Name: "NTicks", Doc: "NTicks sets the desired number of ticks for the axis, if &gt; 0."}, {Name: "LabelSkip", Doc: "LabelSkip is the number of data points to skip between Labels.\n0 means plot the Label at every point."}, {Name: "Line", Doc: "Line has style properties for drawing lines."}, {Name: "Point", Doc: "Point has style properties for drawing points."}, {Name: "Text", Doc: "Text has style properties for rendering text."}, {Name: "Width", Doc: "Width has various plot width properties."}, {Name: "OutOfRangeMark", Doc: "OutOfRangeMark has style properties for drawing points when out of range."}}})
 
 // SetPlot sets the [Style.Plot]:
 // Plot has overall plot-level properties, which can be set by any
@@ -43184,6 +43538,7 @@ func (t *Style) SetGroup(v string) *Style <span class="cov0" title="0">{ t.Group
 
 // SetRange sets the [Style.Range]:
 // Range is the effective range of data to plot, where either end can be fixed.
+// See [OutofRange] for plotting behavior for data outside of fixed range.
 func (t *Style) SetRange(v minmax.Range64) *Style <span class="cov0" title="0">{ t.Range = v; return t }</span>
 
 // SetLabel sets the [Style.Label]:
@@ -43225,6 +43580,10 @@ func (t *Style) SetText(v TextStyle) *Style <span class="cov0" title="0">{ t.Tex
 // Width has various plot width properties.
 func (t *Style) SetWidth(v WidthStyle) *Style <span class="cov0" title="0">{ t.Width = v; return t }</span>
 
+// SetOutOfRangeMark sets the [Style.OutOfRangeMark]:
+// OutOfRangeMark has style properties for drawing points when out of range.
+func (t *Style) SetOutOfRangeMark(v PointStyle) *Style <span class="cov0" title="0">{ t.OutOfRangeMark = v; return t }</span>
+
 var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.WidthStyle", IDName: "width-style", Doc: "WidthStyle contains various plot width properties relevant across\ndifferent plot types.", Directives: []types.Directive{{Tool: "types", Directive: "add", Args: []string{"-setters"}}}, Fields: []types.Field{{Name: "Cap", Doc: "Cap is the width of the caps drawn at the top of error bars.\nThe default is 10dp"}, {Name: "Offset", Doc: "Offset for Bar plot is the offset added to each X axis value\nrelative to the Stride computed value (X = offset + index * Stride)\nDefaults to 0."}, {Name: "Stride", Doc: "Stride for Bar plot is distance between bars. Defaults to 1."}, {Name: "Width", Doc: "Width for Bar plot is the width of the bars, as a fraction of the Stride,\nto prevent bar overlap. Defaults to .8."}, {Name: "Pad", Doc: "Pad for Bar plot is additional space at start / end of data range,\nto keep bars from overflowing ends. This amount is subtracted from Offset\nand added to (len(Values)-1)*Stride -- no other accommodation for bar\nwidth is provided, so that should be built into this value as well.\nDefaults to 1."}}})
 
 // SetCap sets the [WidthStyle.Cap]:
@@ -43258,6 +43617,8 @@ func (t *WidthStyle) SetPad(v float64) *WidthStyle <span class="cov0" title="0">
 var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.Stylers", IDName: "stylers", Doc: "Stylers is a list of styling functions that set Style properties.\nThese are called in the order added."})
 
 var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.DefaultOffOn", IDName: "default-off-on", Doc: "DefaultOffOn specifies whether to use the default value for a bool option,\nor to override the default and set Off or On."})
+
+var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.OutOfRange", IDName: "out-of-range", Doc: "OutOfRange specifies how to plot out-of-range values."})
 
 var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.pitem", IDName: "pitem", Fields: []types.Field{{Name: "ptyp"}, {Name: "pt"}, {Name: "data"}, {Name: "lbl"}, {Name: "ci"}, {Name: "clr"}}})
 
@@ -61350,7 +61711,6 @@ func init() <span class="cov8" title="1">{
 package labsymbols
 
 import (
-        "cogentcore.org/core/math32/minmax"
         "cogentcore.org/lab/plot"
         "reflect"
 )
@@ -61362,6 +61722,8 @@ func init() <span class="cov8" title="1">{
                 "AxisScalesValues":   reflect.ValueOf(plot.AxisScalesValues),
                 "BasicStylers":       reflect.ValueOf(plot.BasicStylers),
                 "Box":                reflect.ValueOf(plot.Box),
+                "Break":              reflect.ValueOf(plot.Break),
+                "BreakMark":          reflect.ValueOf(plot.BreakMark),
                 "CheckFloats":        reflect.ValueOf(plot.CheckFloats),
                 "CheckNaNs":          reflect.ValueOf(plot.CheckNaNs),
                 "Circle":             reflect.ValueOf(plot.Circle),
@@ -61393,6 +61755,7 @@ func init() <span class="cov8" title="1">{
                 "Linear":             reflect.ValueOf(plot.Linear),
                 "Log":                reflect.ValueOf(plot.Log),
                 "Low":                reflect.ValueOf(plot.Low),
+                "Mark":               reflect.ValueOf(plot.Mark),
                 "MidStep":            reflect.ValueOf(plot.MidStep),
                 "MustCopyRole":       reflect.ValueOf(plot.MustCopyRole),
                 "New":                reflect.ValueOf(plot.New),
@@ -61405,6 +61768,8 @@ func init() <span class="cov8" title="1">{
                 "NoStep":             reflect.ValueOf(plot.NoStep),
                 "Off":                reflect.ValueOf(plot.Off),
                 "On":                 reflect.ValueOf(plot.On),
+                "OutOfRangeN":        reflect.ValueOf(plot.OutOfRangeN),
+                "OutOfRangeValues":   reflect.ValueOf(plot.OutOfRangeValues),
                 "PlotX":              reflect.ValueOf(plot.PlotX),
                 "PlotY":              reflect.ValueOf(plot.PlotY),
                 "PlotYR":             reflect.ValueOf(plot.PlotYR),
@@ -61416,6 +61781,8 @@ func init() <span class="cov8" title="1">{
                 "Pyramid":            reflect.ValueOf(plot.Pyramid),
                 "Range":              reflect.ValueOf(plot.Range),
                 "RangeClamp":         reflect.ValueOf(plot.RangeClamp),
+                "RangeLogic":         reflect.ValueOf(plot.RangeLogic),
+                "RangeSet":           reflect.ValueOf(plot.RangeSet),
                 "RegisterPlotter":    reflect.ValueOf(plot.RegisterPlotter),
                 "Ring":               reflect.ValueOf(plot.Ring),
                 "RolesN":             reflect.ValueOf(plot.RolesN),
@@ -61430,6 +61797,7 @@ func init() <span class="cov8" title="1">{
                 "Square":             reflect.ValueOf(plot.Square),
                 "StepKindN":          reflect.ValueOf(plot.StepKindN),
                 "StepKindValues":     reflect.ValueOf(plot.StepKindValues),
+                "Stretch":            reflect.ValueOf(plot.Stretch),
                 "Styler":             reflect.ValueOf(plot.Styler),
                 "Triangle":           reflect.ValueOf(plot.Triangle),
                 "U":                  reflect.ValueOf(plot.U),
@@ -61460,6 +61828,7 @@ func init() <span class="cov8" title="1">{
                 "LogScale":         reflect.ValueOf((*plot.LogScale)(nil)),
                 "LogTicks":         reflect.ValueOf((*plot.LogTicks)(nil)),
                 "Normalizer":       reflect.ValueOf((*plot.Normalizer)(nil)),
+                "OutOfRange":       reflect.ValueOf((*plot.OutOfRange)(nil)),
                 "PanZoom":          reflect.ValueOf((*plot.PanZoom)(nil)),
                 "Plot":             reflect.ValueOf((*plot.Plot)(nil)),
                 "PlotStyle":        reflect.ValueOf((*plot.PlotStyle)(nil)),
@@ -61511,7 +61880,7 @@ type _cogentcore_org_lab_plot_Plotter struct {
         WData        func() (data plot.Data, pixX []float32, pixY []float32)
         WPlot        func(pt *plot.Plot)
         WStylers     func() *plot.Stylers
-        WUpdateRange func(plt *plot.Plot, x *minmax.F64, y *minmax.F64, yr *minmax.F64, z *minmax.F64, size *minmax.F64)
+        WUpdateRange func(plt *plot.Plot)
 }
 
 func (W _cogentcore_org_lab_plot_Plotter) ApplyStyle(plotStyle *plot.PlotStyle, idx int) <span class="cov0" title="0">{
@@ -61520,11 +61889,9 @@ func (W _cogentcore_org_lab_plot_Plotter) ApplyStyle(plotStyle *plot.PlotStyle, 
 func (W _cogentcore_org_lab_plot_Plotter) Data() (data plot.Data, pixX []float32, pixY []float32) <span class="cov0" title="0">{
         return W.WData()
 }</span>
-func (W _cogentcore_org_lab_plot_Plotter) Plot(pt *plot.Plot)     <span class="cov0" title="0">{ W.WPlot(pt) }</span>
-func (W _cogentcore_org_lab_plot_Plotter) Stylers() *plot.Stylers <span class="cov0" title="0">{ return W.WStylers() }</span>
-func (W _cogentcore_org_lab_plot_Plotter) UpdateRange(plt *plot.Plot, x *minmax.F64, y *minmax.F64, yr *minmax.F64, z *minmax.F64, size *minmax.F64) <span class="cov0" title="0">{
-        W.WUpdateRange(plt, x, y, yr, z, size)
-}</span>
+func (W _cogentcore_org_lab_plot_Plotter) Plot(pt *plot.Plot)         <span class="cov0" title="0">{ W.WPlot(pt) }</span>
+func (W _cogentcore_org_lab_plot_Plotter) Stylers() *plot.Stylers     <span class="cov0" title="0">{ return W.WStylers() }</span>
+func (W _cogentcore_org_lab_plot_Plotter) UpdateRange(plt *plot.Plot) <span class="cov0" title="0">{ W.WUpdateRange(plt) }</span>
 
 // _cogentcore_org_lab_plot_Thumbnailer is an interface wrapper for Thumbnailer type
 type _cogentcore_org_lab_plot_Thumbnailer struct {
