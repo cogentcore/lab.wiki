@@ -26262,7 +26262,7 @@ func IsTableFile(fname string) bool <span class="cov0" title="0">{
         return strings.HasSuffix(fname, ".tsv") || strings.HasSuffix(fname, ".csv")
 }</span>
 
-func (fn *FileNode) ContextMenu(m *core.Scene) <span class="cov0" title="0">{
+func (fn *FileNode) ContextMenu(m *core.Scene, pos image.Point) <span class="cov0" title="0">{
         core.NewFuncButton(m).SetFunc(fn.EditFiles).SetText("Edit").SetIcon(icons.Edit).
                 Styler(func(s *styles.Style) </span><span class="cov0" title="0">{
                         s.SetState(!fn.HasSelection(), states.Disabled)
@@ -44310,7 +44310,7 @@ func (pl *Editor) MakeToolbar(p *tree.Plan) <span class="cov8" title="1">{
         <span class="cov8" title="1">tree.Add(p, func(w *core.Separator) </span>{<span class="cov8" title="1">}</span>)
 
         <span class="cov8" title="1">tree.Add(p, func(w *core.Button) </span><span class="cov8" title="1">{
-                w.SetText("Save").SetIcon(icons.Save).SetMenu(func(m *core.Scene) </span><span class="cov8" title="1">{
+                w.SetText("Save").SetIcon(icons.Save).SetMenu(func(m *core.Scene, pos image.Point) </span><span class="cov8" title="1">{
                         core.NewFuncButton(m).SetFunc(pl.SaveSVG).SetIcon(icons.Save)
                         core.NewFuncButton(m).SetFunc(pl.SavePDF).SetIcon(icons.Save)
                         core.NewFuncButton(m).SetFunc(pl.SaveImage).SetIcon(icons.Save)
@@ -57635,7 +57635,7 @@ func (tb *Table) MakeHeader(p *tree.Plan) <span class="cov8" title="1">{
                                                 tb.SortColumn(fli)
                                         }</span>)
                                         <span class="cov8" title="1">if tb.Table.Columns.Values[fli].NumDims() &gt; 1 </span><span class="cov8" title="1">{
-                                                w.AddContextMenu(func(m *core.Scene) </span><span class="cov0" title="0">{
+                                                w.AddContextMenu(func(m *core.Scene, pos image.Point) </span><span class="cov0" title="0">{
                                                         core.NewButton(m).SetText("Edit grid style").SetIcon(icons.Edit).
                                                                 OnClick(func(e events.Event) </span><span class="cov0" title="0">{
                                                                         tb.EditGridStyle(fli)
@@ -58800,6 +58800,7 @@ func (tb *TensorEditor) SelectMatch(matches []textpos.Match, index int, scroll, 
 package tensorcore
 
 import (
+        "image"
         "image/color"
         "log"
 
@@ -58876,7 +58877,7 @@ func (tg *TensorGrid) Init() <span class="cov8" title="1">{
         <span class="cov8" title="1">tg.OnDoubleClick(func(e events.Event) </span><span class="cov0" title="0">{
                 tg.TensorEditor()
         }</span>)
-        <span class="cov8" title="1">tg.AddContextMenu(func(m *core.Scene) </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">tg.AddContextMenu(func(m *core.Scene, pos image.Point) </span><span class="cov0" title="0">{
                 core.NewFuncButton(m).SetFunc(tg.TensorEditor).SetIcon(icons.Edit)
                 core.NewFuncButton(m).SetFunc(tg.EditStyle).SetIcon(icons.Edit)
         }</span>)
