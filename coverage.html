@@ -381,9 +381,9 @@
 				
 				<option value="file162">cogentcore.org/lab/plot/plot.go (53.8%)</option>
 				
-				<option value="file163">cogentcore.org/lab/plot/plots/bar.go (90.8%)</option>
+				<option value="file163">cogentcore.org/lab/plot/plots/bar.go (90.5%)</option>
 				
-				<option value="file164">cogentcore.org/lab/plot/plots/errbars.go (77.3%)</option>
+				<option value="file164">cogentcore.org/lab/plot/plots/errbars.go (76.9%)</option>
 				
 				<option value="file165">cogentcore.org/lab/plot/plots/labels.go (80.4%)</option>
 				
@@ -393,7 +393,7 @@
 				
 				<option value="file168">cogentcore.org/lab/plot/point.go (5.8%)</option>
 				
-				<option value="file169">cogentcore.org/lab/plot/style.go (26.0%)</option>
+				<option value="file169">cogentcore.org/lab/plot/style.go (23.6%)</option>
 				
 				<option value="file170">cogentcore.org/lab/plot/table.go (0.0%)</option>
 				
@@ -40473,7 +40473,6 @@ import (
         "fmt"
         "math"
 
-        "cogentcore.org/core/base/errors"
         "cogentcore.org/core/math32"
         "cogentcore.org/core/math32/minmax"
         "cogentcore.org/lab/plot"
@@ -40532,24 +40531,33 @@ type Bar struct {
 // Optional error-bar values can be provided using the High data role.
 // Styler functions are obtained from the Y metadata if present.
 func NewBar(plt *plot.Plot, data any) *Bar <span class="cov8" title="1">{
-        dt := errors.Log1(plot.DataOrValuer(data, plot.Y))
-        if dt == nil </span><span class="cov0" title="0">{
+        bc := &amp;Bar{}
+        err := bc.SetData(data)
+        if err != nil </span><span class="cov0" title="0">{
                 return nil
         }</span>
-        <span class="cov8" title="1">if dt.CheckLengths() != nil </span><span class="cov0" title="0">{
-                return nil
-        }</span>
-        <span class="cov8" title="1">bc := &amp;Bar{}
-        bc.Y = plot.MustCopyRole(dt, plot.Y)
-        if bc.Y == nil </span><span class="cov0" title="0">{
-                return nil
-        }</span>
-        <span class="cov8" title="1">bc.XLabels = plot.CopyRoleLabels(dt, plot.X)
-        bc.stylers = plot.GetStylersFromData(dt, plot.Y)
-        bc.Err = plot.CopyRole(dt, plot.High)
-        bc.Defaults()
+        <span class="cov8" title="1">bc.Defaults()
         plt.Add(bc)
         return bc</span>
+}
+
+// SetData sets the plot data.
+func (bc *Bar) SetData(data any) error <span class="cov8" title="1">{
+        dt, err := plot.DataOrValuer(data, plot.Y)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov8" title="1">if err := dt.CheckLengths(); err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov8" title="1">bc.Y = plot.MustCopyRole(dt, plot.Y)
+        if bc.Y == nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("Y is nil")
+        }</span>
+        <span class="cov8" title="1">bc.XLabels = plot.CopyRoleLabels(dt, plot.X)
+        bc.stylers = plot.GetStylersFromData(dt, plot.X, plot.Y)
+        bc.Err = plot.CopyRole(dt, plot.High)
+        return nil</span>
 }
 
 func (bc *Bar) Defaults() <span class="cov8" title="1">{
@@ -40826,6 +40834,7 @@ func (bc *Bar) Thumbnail(plt *plot.Plot) <span class="cov8" title="1">{
 package plots
 
 import (
+        "fmt"
         "math"
 
         "cogentcore.org/core/math32"
@@ -40875,25 +40884,38 @@ func (eb *YErrorBars) Defaults() <span class="cov8" title="1">{
 // using Low, High data roles for error deviations around X, Y coordinates.
 // Styler functions are obtained from the High data if present.
 func NewYErrorBars(plt *plot.Plot, data plot.Data) *YErrorBars <span class="cov8" title="1">{
-        if data.CheckLengths() != nil </span><span class="cov0" title="0">{
+        eb := &amp;YErrorBars{}
+        err := eb.SetData(data)
+        if err != nil </span><span class="cov0" title="0">{
                 return nil
         }</span>
-        <span class="cov8" title="1">eb := &amp;YErrorBars{}
-        eb.X = plot.MustCopyRole(data, plot.X)
-        eb.Y = plot.MustCopyRole(data, plot.Y)
-        eb.Low = plot.CopyRole(data, plot.Low)
-        eb.High = plot.CopyRole(data, plot.High)
+        <span class="cov8" title="1">eb.Defaults()
+        plt.Add(eb)
+        return eb</span>
+}
+
+// SetData sets the plot data.
+func (eb *YErrorBars) SetData(data any) error <span class="cov8" title="1">{
+        dt, err := plot.DataOrValuer(data, plot.Y)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov8" title="1">if err := dt.CheckLengths(); err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov8" title="1">eb.X = plot.MustCopyRole(dt, plot.X)
+        eb.Y = plot.MustCopyRole(dt, plot.Y)
+        eb.Low = plot.CopyRole(dt, plot.Low)
+        eb.High = plot.CopyRole(dt, plot.High)
         if eb.Low == nil &amp;&amp; eb.High != nil </span><span class="cov8" title="1">{
                 eb.Low = eb.High
         }</span>
         <span class="cov8" title="1">if eb.X == nil || eb.Y == nil || eb.Low == nil || eb.High == nil </span><span class="cov0" title="0">{
-                return nil
+                return fmt.Errorf("X or Y or Low or High is nil")
         }</span>
-        <span class="cov8" title="1">eb.stylers = plot.GetStylersFromData(data, plot.High)
-        eb.ystylers = plot.GetStylersFromData(data, plot.Y)
-        eb.Defaults()
-        plt.Add(eb)
-        return eb</span>
+        <span class="cov8" title="1">eb.stylers = plot.GetStylersFromData(dt, plot.X, plot.Low, plot.High)
+        eb.ystylers = plot.GetStylersFromData(dt, plot.Y)
+        return nil</span>
 }
 
 // Styler adds a style function to set style parameters.
@@ -41026,27 +41048,40 @@ func (eb *XErrorBars) Defaults() <span class="cov8" title="1">{
 // NewXErrorBars adds a new XErrorBars plotter to given plot,
 // using Low, High data roles for error deviations around X, Y coordinates.
 func NewXErrorBars(plt *plot.Plot, data plot.Data) *XErrorBars <span class="cov8" title="1">{
-        if data.CheckLengths() != nil </span><span class="cov0" title="0">{
+        eb := &amp;XErrorBars{}
+        err := eb.SetData(data)
+        if err != nil </span><span class="cov0" title="0">{
                 return nil
         }</span>
-        <span class="cov8" title="1">eb := &amp;XErrorBars{}
-        eb.X = plot.MustCopyRole(data, plot.X)
-        eb.Y = plot.MustCopyRole(data, plot.Y)
-        eb.Low = plot.MustCopyRole(data, plot.Low)
-        eb.High = plot.MustCopyRole(data, plot.High)
-        eb.Low = plot.CopyRole(data, plot.Low)
-        eb.High = plot.CopyRole(data, plot.High)
+        <span class="cov8" title="1">eb.Defaults()
+        plt.Add(eb)
+        return eb</span>
+}
+
+// SetData sets the plot data.
+func (eb *XErrorBars) SetData(data any) error <span class="cov8" title="1">{
+        dt, err := plot.DataOrValuer(data, plot.Y)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov8" title="1">if err := dt.CheckLengths(); err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov8" title="1">eb.X = plot.MustCopyRole(dt, plot.X)
+        eb.Y = plot.MustCopyRole(dt, plot.Y)
+        eb.Low = plot.MustCopyRole(dt, plot.Low)
+        eb.High = plot.MustCopyRole(dt, plot.High)
+        eb.Low = plot.CopyRole(dt, plot.Low)
+        eb.High = plot.CopyRole(dt, plot.High)
         if eb.Low == nil &amp;&amp; eb.High != nil </span><span class="cov0" title="0">{
                 eb.Low = eb.High
         }</span>
         <span class="cov8" title="1">if eb.X == nil || eb.Y == nil || eb.Low == nil || eb.High == nil </span><span class="cov0" title="0">{
                 return nil
         }</span>
-        <span class="cov8" title="1">eb.stylers = plot.GetStylersFromData(data, plot.High)
-        eb.ystylers = plot.GetStylersFromData(data, plot.Y)
-        eb.Defaults()
-        plt.Add(eb)
-        return eb</span>
+        <span class="cov8" title="1">eb.stylers = plot.GetStylersFromData(dt, plot.High)
+        eb.ystylers = plot.GetStylersFromData(dt, plot.Y)
+        return nil</span>
 }
 
 // Styler adds a style function to set style parameters.
@@ -41160,6 +41195,7 @@ func (eb *XErrorBars) UpdateRange(plt *plot.Plot) <span class="cov8" title="1">{
 package plots
 
 import (
+        "fmt"
         "image"
         "math"
 
@@ -41199,29 +41235,39 @@ type Labels struct {
 // which must specify X, Y and Label roles.
 // Styler functions are obtained from the Label metadata if present.
 func NewLabels(plt *plot.Plot, data plot.Data) *Labels <span class="cov8" title="1">{
-        if data.CheckLengths() != nil </span><span class="cov0" title="0">{
+        lb := &amp;Labels{}
+        err := lb.SetData(data)
+        if err != nil </span><span class="cov0" title="0">{
                 return nil
         }</span>
-        <span class="cov8" title="1">lb := &amp;Labels{}
-        lb.X = plot.MustCopyRole(data, plot.X)
-        lb.Y = plot.MustCopyRole(data, plot.Y)
-        if lb.X == nil || lb.Y == nil </span><span class="cov0" title="0">{
-                return nil
+        <span class="cov8" title="1">lb.Defaults()
+        plt.Add(lb)
+        return lb</span>
+}
+
+// SetData sets the plot data.
+func (lb *Labels) SetData(data any) error <span class="cov8" title="1">{
+        dt, err := plot.DataOrValuer(data, plot.Y)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
         }</span>
-        <span class="cov8" title="1">ld := data[plot.Label]
-        if ld == nil </span><span class="cov0" title="0">{
-                return nil
+        <span class="cov8" title="1">if err := dt.CheckLengths(); err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov8" title="1">lb.X = plot.MustCopyRole(dt, plot.X)
+        lb.Y = plot.MustCopyRole(dt, plot.Y)
+        ld := dt[plot.Label]
+        if ld == nil || lb.X == nil || lb.Y == nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("Label or X or Y is nil")
         }</span>
         <span class="cov8" title="1">lb.Labels = make(plot.Labels, lb.X.Len())
         for i := range ld.Len() </span><span class="cov8" title="1">{
                 lb.Labels[i] = ld.String1D(i)
         }</span>
 
-        <span class="cov8" title="1">lb.stylers = plot.GetStylersFromData(data, plot.Label)
-        lb.ystylers = plot.GetStylersFromData(data, plot.Y)
-        lb.Defaults()
-        plt.Add(lb)
-        return lb</span>
+        <span class="cov8" title="1">lb.stylers = plot.GetStylersFromData(dt, plot.Label)
+        lb.ystylers = plot.GetStylersFromData(dt, plot.Y)
+        return nil</span>
 }
 
 func (lb *Labels) Defaults() <span class="cov8" title="1">{
@@ -41427,7 +41473,7 @@ func (ln *XY) SetData(data any) error <span class="cov8" title="1">{
         <span class="cov8" title="1">if ln.X == nil || ln.Y == nil </span><span class="cov0" title="0">{
                 return fmt.Errorf("X or Y is nil")
         }</span>
-        <span class="cov8" title="1">ln.stylers = plot.GetStylersFromData(dt, plot.Y)
+        <span class="cov8" title="1">ln.stylers = plot.GetStylersFromData(dt, plot.X, plot.Y)
         ln.Size = plot.CopyRole(dt, plot.Size)
         return nil</span>
 }
@@ -41795,6 +41841,11 @@ type Plotter interface {
 
         // UpdateRange updates the given ranges.
         UpdateRange(plt *Plot)
+
+        // SetData sets the plot data, which can be of type [Data],
+        // or a [Valuer]. This is needed to update the plot data if already
+        // set previously.
+        SetData(data any) error
 
         // Data returns the data by roles for this plot, for both the original
         // data and the pixel-transformed X,Y coordinates for that data.
@@ -42296,12 +42347,19 @@ func Styler(obj any, f func(s *Style)) <span class="cov0" title="0">{
 // GetStylersFromData returns [Stylers] from given role
 // in given [Data]. nil if not present. Mostly used internally
 // for Plotters implementations.
-func GetStylersFromData(data Data, role Roles) Stylers <span class="cov0" title="0">{
-        vr, ok := data[role]
-        if !ok </span><span class="cov0" title="0">{
-                return nil
-        }</span>
-        <span class="cov0" title="0">return GetStylers(vr)</span>
+func GetStylersFromData(data Data, role ...Roles) Stylers <span class="cov0" title="0">{
+        var st Stylers
+        for _, rl := range role </span><span class="cov0" title="0">{
+                vr, ok := data[rl]
+                if !ok </span><span class="cov0" title="0">{
+                        continue</span>
+                }
+                <span class="cov0" title="0">s := GetStylers(vr)
+                if s != nil </span><span class="cov0" title="0">{
+                        st = append(st, s...)
+                }</span>
+        }
+        <span class="cov0" title="0">return st</span>
 }
 
 // BasicStylers returns a basic set of [Stylers] that can be used with
