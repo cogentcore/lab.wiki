@@ -20937,8 +20937,14 @@ func (p *printer) selectorExpr(x *ast.SelectorExpr, depth int) (wasIndented bool
         }</span>
         <span class="cov8" title="1">p.setPos(x.Sel.Pos())
         if x.Sel.Name == "X" || x.Sel.Name == "Y" || x.Sel.Name == "Z" || x.Sel.Name == "W" </span><span class="cov8" title="1">{
-                p.print(strings.ToLower(x.Sel.Name))
-        }</span> else<span class="cov8" title="1"> {
+                if id, ok := x.X.(*ast.Ident); ok </span><span class="cov8" title="1">{
+                        if id.Name == "math32" </span><span class="cov0" title="0">{
+                                p.print(x.Sel)
+                                return false
+                        }</span>
+                }
+                <span class="cov8" title="1">p.print(strings.ToLower(x.Sel.Name))</span>
+        } else<span class="cov8" title="1"> {
                 p.print(x.Sel)
         }</span>
         <span class="cov8" title="1">return false</span>
@@ -21447,7 +21453,7 @@ func (p *printer) mathMeth(x *ast.CallExpr, depth int, methName, recvPath, recvT
                 switch btyp </span>{
                 case "Vector2", "Vector2i":<span class="cov8" title="1">
                         p.print(recvPath+".x", token.COMMA, recvPath+".y")</span>
-                case "Vector3":<span class="cov8" title="1">
+                case "Vector3", "Vector3i":<span class="cov8" title="1">
                         p.print(recvPath+".x", token.COMMA, recvPath+".y", token.COMMA, recvPath+".z")</span>
                 }
                 <span class="cov8" title="1">p.setPos(x.Rparen)
@@ -24163,8 +24169,13 @@ var Replaces = []Replace{
         {[]byte("sltype.Uint32Vec2"), []byte("vec2&lt;u32&gt;")},
         {[]byte("sltype.Float32Vec2"), []byte("vec2&lt;f32&gt;")},
         {[]byte("slvec.Vector2i"), []byte("vec4&lt;i32&gt;")},
+        {[]byte("slvec.Vector3i"), []byte("vec4&lt;i32&gt;")},
         {[]byte("slvec.Vector2"), []byte("vec4&lt;f32&gt;")},
         {[]byte("slvec.Vector3"), []byte("vec4&lt;f32&gt;")},
+        {[]byte("math32.X"), []byte("0")},
+        {[]byte("math32.Y"), []byte("1")},
+        {[]byte("math32.Z"), []byte("2")},
+        {[]byte("math32.W"), []byte("3")},
         {[]byte("math32.Vector2i"), []byte("vec2&lt;i32&gt;")},
         {[]byte("math32.Vector2"), []byte("vec2&lt;f32&gt;")},
         {[]byte("math32.Vector3"), []byte("vec3&lt;f32&gt;")},
@@ -25475,7 +25486,7 @@ import "cogentcore.org/core/math32"
 
 //gosl:start
 
-// Vector2 is a 2D vector/point with X and Y components,
+// Vector2 is a 2D vector/point with X and Y float32 components,
 // with padding values so it works in a GPU struct. Use the
 // V() method to get a math32.Vector2 that supports standard
 // math operations, which are converted to direct ops in WGSL.
@@ -25526,7 +25537,7 @@ func (v *Vector2i) SetV(mv math32.Vector2i) <span class="cov0" title="0">{
         v.Y = mv.Y
 }</span>
 
-// Vector3 is a 3DD vector/point with X, Y, Z components,
+// Vector3 is a 3D vector/point with X, Y, Z float32 components,
 // with padding values so it works in a GPU struct. Use the
 // V() method to get a math32.Vector3 that supports standard
 // math operations, which are converted to direct ops in WGSL.
@@ -25549,6 +25560,34 @@ func (v *Vector3) Set(x, y, z float32) <span class="cov0" title="0">{
 }</span>
 
 func (v *Vector3) SetV(mv math32.Vector3) <span class="cov0" title="0">{
+        v.X = mv.X
+        v.Y = mv.Y
+        v.Z = mv.Z
+}</span>
+
+// Vector3i is a 3D vector/point with X, Y, Z components,
+// with padding values so it works in a GPU struct. Use the
+// V() method to get a math32.Vector3i that supports standard
+// math operations, which are converted to direct ops in WGSL.
+type Vector3i struct {
+        X int32
+        Y int32
+        Z int32
+
+        pad int32
+}
+
+func (v *Vector3i) V() math32.Vector3i <span class="cov0" title="0">{
+        return math32.Vec3i(v.X, v.Y, v.Z)
+}</span>
+
+func (v *Vector3i) Set(x, y, z int32) <span class="cov0" title="0">{
+        v.X = x
+        v.Y = y
+        v.Z = z
+}</span>
+
+func (v *Vector3i) SetV(mv math32.Vector3i) <span class="cov0" title="0">{
         v.X = mv.X
         v.Y = mv.Y
         v.Z = mv.Z
