@@ -229,7 +229,7 @@
 				
 				<option value="file86">cogentcore.org/lab/gosl/gotosl/nodes.go (62.2%)</option>
 				
-				<option value="file87">cogentcore.org/lab/gosl/gotosl/printer.go (59.1%)</option>
+				<option value="file87">cogentcore.org/lab/gosl/gotosl/printer.go (59.2%)</option>
 				
 				<option value="file88">cogentcore.org/lab/gosl/gotosl/sledits.go (80.0%)</option>
 				
@@ -20977,10 +20977,10 @@ func (p *printer) selectorPath(x *ast.SelectorExpr) (recvPath, recvType string, 
         }</span>
         <span class="cov8" title="1">if idt == nil || typeIsInvalid(idt) </span><span class="cov0" title="0">{
                 err = fmt.Errorf("gosl methodPath ERROR: cannot find type for name: %q, gvar: %v", baseRecv.Name, gvar)
-                panic(err)</span>
+                p.internalError(err)
                 // p.userError(err)
-                <span class="cov0" title="0">return</span>
-        }
+                return
+        }</span>
         <span class="cov8" title="1">bt, err = p.getStructType(idt)
         if err != nil </span><span class="cov0" title="0">{
                 fmt.Println(baseRecv)
@@ -22781,11 +22781,9 @@ type printer struct {
 }
 
 func (p *printer) internalError(msg ...any) <span class="cov0" title="0">{
-        if debug </span><span class="cov0" title="0">{
-                fmt.Print(p.pos.String() + ": ")
-                fmt.Println(msg...)
-                panic("go/printer")</span>
-        }
+        fmt.Print(p.pos.String() + ": ")
+        fmt.Println(msg...)
+        panic("go/printer")</span>
 }
 
 func (p *printer) userError(err error) <span class="cov0" title="0">{
