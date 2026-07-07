@@ -227,7 +227,7 @@
 				
 				<option value="file85">cogentcore.org/lab/gosl/gotosl/gotosl.go (81.1%)</option>
 				
-				<option value="file86">cogentcore.org/lab/gosl/gotosl/nodes.go (62.2%)</option>
+				<option value="file86">cogentcore.org/lab/gosl/gotosl/nodes.go (61.5%)</option>
 				
 				<option value="file87">cogentcore.org/lab/gosl/gotosl/printer.go (59.2%)</option>
 				
@@ -19379,6 +19379,7 @@ package gotosl
 import (
         "fmt"
         "go/ast"
+        "go/constant"
         "go/token"
         "go/types"
         "math"
@@ -22343,10 +22344,17 @@ func (p *printer) genDecl(d *ast.GenDecl) <span class="cov8" title="1">{
                                 <span class="cov8" title="1">keepType := keepTypeColumn(d.Specs)
                                 firstSpec := d.Specs[0].(*ast.ValueSpec)
                                 isIota := false
+                                startVal := 0
                                 if d.Tok == token.CONST </span><span class="cov8" title="1">{
                                         if id, isId := firstSpec.Values[0].(*ast.Ident); isId </span><span class="cov8" title="1">{
                                                 if id.Name == "iota" </span><span class="cov8" title="1">{
                                                         isIota = true
+                                                }</span>
+                                        } else<span class="cov8" title="1"> {
+                                                ee := p.extendedEnum(firstSpec)
+                                                if ee &gt;= 0 </span><span class="cov0" title="0">{
+                                                        isIota = true
+                                                        startVal = ee
                                                 }</span>
                                         }
                                 }
@@ -22357,7 +22365,7 @@ func (p *printer) genDecl(d *ast.GenDecl) <span class="cov8" title="1">{
                                                 p.linebreak(p.lineFor(s.Pos()), 1, ignore, p.linesFrom(line) &gt; 0)
                                         }</span>
                                         <span class="cov8" title="1">p.recordLine(&amp;line)
-                                        p.valueSpec(vs, keepType[i], d.Tok, firstSpec, isIota, i)</span>
+                                        p.valueSpec(vs, keepType[i], d.Tok, firstSpec, isIota, startVal+i)</span>
                                 }
                         } else<span class="cov0" title="0"> {
                                 tok := d.Tok
@@ -22387,6 +22395,54 @@ func (p *printer) genDecl(d *ast.GenDecl) <span class="cov8" title="1">{
                 // single declaration
                 <span class="cov8" title="1">p.spec(d.Specs[0], 1, true, tok)</span>
         }
+}
+
+// extendedEnum parses a const iota enum expression of the form:
+// newtype(oldtypeN) + iota
+// which is used to extend enums based on other enums.
+// if return value is -1, then it isn't of this type, otherwise it is
+// the starting value in the sequence.
+func (p *printer) extendedEnum(firstSpec *ast.ValueSpec) int <span class="cov8" title="1">{
+        pl, ok := firstSpec.Values[0].(*ast.BinaryExpr)
+        if !ok </span><span class="cov8" title="1">{
+                return -1
+        }</span>
+        // note: this value is incorrect in tests! weird. should be right.
+        // obj, ok := p.pkg.TypesInfo.Types[pl]
+        // if ok {
+        //         if obj.Value != nil {
+        //                 fmt.Println(firstSpec.Names[0].Name, "value:", obj.Value.ExactString())
+        //         }
+        // }
+
+        <span class="cov0" title="0">id, isId := pl.Y.(*ast.Ident)
+        if !isId </span><span class="cov0" title="0">{
+                return -1
+        }</span>
+        <span class="cov0" title="0">if id.Name != "iota" </span><span class="cov0" title="0">{
+                return -1
+        }</span>
+        <span class="cov0" title="0">cl, ok := pl.X.(*ast.CallExpr)
+        if !ok </span><span class="cov0" title="0">{
+                return -1
+        }</span>
+        <span class="cov0" title="0">if len(cl.Args) != 1 </span><span class="cov0" title="0">{
+                return -1
+        }</span>
+        <span class="cov0" title="0">nid, isId := cl.Args[0].(*ast.Ident)
+        if !isId </span><span class="cov0" title="0">{
+                return -1
+        }</span>
+        <span class="cov0" title="0">obj, ok := p.pkg.TypesInfo.Types[nid]
+        if !ok </span><span class="cov0" title="0">{
+                return -1
+        }</span>
+        <span class="cov0" title="0">if obj.Value == nil || obj.Value.Kind() != constant.Int </span><span class="cov0" title="0">{
+                return -1
+        }</span>
+        // fmt.Println(nid.Name, "value:", obj.Value.ExactString())
+        <span class="cov0" title="0">val, _ := strconv.Atoi(obj.Value.ExactString())
+        return val</span>
 }
 
 // sizeCounter is an io.Writer which counts the number of bytes written,
@@ -24175,6 +24231,7 @@ var Replaces = []Replace{
         {[]byte("math32.Z"), []byte("2")},
         {[]byte("math32.W"), []byte("3")},
         {[]byte("math32.Vector2i"), []byte("vec2&lt;i32&gt;")},
+        {[]byte("math32.Vector3i"), []byte("vec3&lt;i32&gt;")},
         {[]byte("math32.Vector2"), []byte("vec2&lt;f32&gt;")},
         {[]byte("math32.Vector3"), []byte("vec3&lt;f32&gt;")},
         {[]byte("math32.Vector4"), []byte("vec4&lt;f32&gt;")},
@@ -24183,6 +24240,7 @@ var Replaces = []Replace{
         {[]byte("math32.Matrix4"), []byte("mat4x4f")},
         {[]byte("math32.Quat"), []byte("vec4&lt;f32&gt;")},
         {[]byte("math32.Vec2i"), []byte("vec2&lt;i32&gt;")},
+        {[]byte("math32.Vec3i"), []byte("vec3&lt;i32&gt;")},
         {[]byte("math32.Vec2"), []byte("vec2&lt;f32&gt;")},
         {[]byte("math32.Vec3"), []byte("vec3&lt;f32&gt;")},
         {[]byte("math32.Vec4"), []byte("vec4&lt;f32&gt;")},
