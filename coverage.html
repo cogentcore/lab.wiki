@@ -35685,8 +35685,8 @@ func Config(b tree.Node) {
 </span>
         <span class="cov0" title="0">ed.SetConfigFunc(func() </span>{
                 <span class="cov0" title="0">ml := ed.Model
-                ml.GPU = false
-</span>                // ml.ReportTotalKE = true
+</span>                // ml.GPU = false
+                // ml.ReportTotalKE = true
                 <span class="cov0" title="0">sc := ed.Scene
                 rot := math32.NewQuatIdentity()
                 fl := sc.NewBody(ml, "floor", physics.Plane, "#D0D0D080", math32.Vec3(0, 0, 0), math32.Vec3(0, 0, 0), rot)
@@ -35837,8 +35837,8 @@ func main() {
                 obj := wld.NewObject()
 </span>
                 <span class="cov0" title="0">ml := ed.Model
-                ml.GPU = false
-</span>                // ml.ReportTotalKE = true
+</span>                // ml.GPU = false
+                // ml.ReportTotalKE = true
                 <span class="cov0" title="0">sc := ed.Scene
                 rot := math32.NewQuatIdentity()
                 rleft := math32.NewQuatAxisAngle(math32.Vec3(0, 0, 1), -math32.Pi/2)
