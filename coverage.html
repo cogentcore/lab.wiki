@@ -191,7 +191,7 @@
 				
 				<option value="file67">cogentcore.org/lab/goal/transpile/token.go (90.1%)</option>
 				
-				<option value="file68">cogentcore.org/lab/goal/transpile/transpile.go (87.4%)</option>
+				<option value="file68">cogentcore.org/lab/goal/transpile/transpile.go (88.4%)</option>
 				
 				<option value="file69">cogentcore.org/lab/goal/transpile/types.go (43.5%)</option>
 				
@@ -213,7 +213,7 @@
 				
 				<option value="file78">cogentcore.org/lab/gosl/gosl.go (0.0%)</option>
 				
-				<option value="file79">cogentcore.org/lab/gosl/gotosl/callgraph.go (68.8%)</option>
+				<option value="file79">cogentcore.org/lab/gosl/gotosl/callgraph.go (77.1%)</option>
 				
 				<option value="file80">cogentcore.org/lab/gosl/gotosl/comment.go (68.7%)</option>
 				
@@ -225,13 +225,13 @@
 				
 				<option value="file84">cogentcore.org/lab/gosl/gotosl/gengpu.go (98.0%)</option>
 				
-				<option value="file85">cogentcore.org/lab/gosl/gotosl/genkernel.go (95.4%)</option>
+				<option value="file85">cogentcore.org/lab/gosl/gotosl/genkernel.go (96.3%)</option>
 				
 				<option value="file86">cogentcore.org/lab/gosl/gotosl/gobuild.go (2.5%)</option>
 				
-				<option value="file87">cogentcore.org/lab/gosl/gotosl/gotosl.go (79.8%)</option>
+				<option value="file87">cogentcore.org/lab/gosl/gotosl/gotosl.go (81.7%)</option>
 				
-				<option value="file88">cogentcore.org/lab/gosl/gotosl/nodes.go (63.7%)</option>
+				<option value="file88">cogentcore.org/lab/gosl/gotosl/nodes.go (64.2%)</option>
 				
 				<option value="file89">cogentcore.org/lab/gosl/gotosl/printer.go (59.9%)</option>
 				
@@ -487,7 +487,7 @@
 				
 				<option value="file215">cogentcore.org/lab/tensor/align.go (16.5%)</option>
 				
-				<option value="file216">cogentcore.org/lab/tensor/base.go (78.0%)</option>
+				<option value="file216">cogentcore.org/lab/tensor/base.go (62.9%)</option>
 				
 				<option value="file217">cogentcore.org/lab/tensor/binary.go (100.0%)</option>
 				
@@ -509,7 +509,7 @@
 				
 				<option value="file226">cogentcore.org/lab/tensor/masked.go (27.6%)</option>
 				
-				<option value="file227">cogentcore.org/lab/tensor/number.go (33.9%)</option>
+				<option value="file227">cogentcore.org/lab/tensor/number.go (29.9%)</option>
 				
 				<option value="file228">cogentcore.org/lab/tensor/projection2d.go (87.2%)</option>
 				
@@ -517,7 +517,7 @@
 				
 				<option value="file230">cogentcore.org/lab/tensor/rows.go (16.7%)</option>
 				
-				<option value="file231">cogentcore.org/lab/tensor/shape.go (61.5%)</option>
+				<option value="file231">cogentcore.org/lab/tensor/shape.go (57.1%)</option>
 				
 				<option value="file232">cogentcore.org/lab/tensor/sliced.go (58.8%)</option>
 				
@@ -17551,11 +17551,20 @@ func (st *State) TranspileExec(ewords []string, output bool) Tokens {
 // translating it into a corresponding tensor Value or Set expression,
 // if it is a multi-dimensional indexing expression which is not valid in Go,
 // to support simple n-dimensional tensor indexing in Go (not math) mode.
+// For 2 to 5 indexes it uses the fixed-arity methods, such as
+//
+//        x[i, j, k]      -&gt; x.Value3D(int(i), int(j), int(k))
+//        x[i, j, k] = v  -&gt; x.Set3D(v, int(i), int(j), int(k))
+//        x[i, j, k] += v -&gt; x.SetAdd3D(v, int(i), int(j), int(k))
+//        &amp;x[i, j, k]     -&gt; x.ValuePtr3D(int(i), int(j), int(k))
+//
+// and the variadic Value, Set etc for more indexes.
 // Gets the current sequence of toks tokens, where the ident starts at idIdx
 // and the ] is at rbIdx. It puts the results in gtoks generated tokens.
 // Returns a positive index to resume processing at, if it is actually an
 // n-dimensional expr, and -1 if not, in which case the normal process resumes.
 func (st *State) TranspileGoNDimIndex(toks Tokens, code string, gtoks *Tokens, idIdx, rbIdx int) int {
+        // Find the commas between the indexes, skipping nested expressions.
         <span class="cov8" title="1">var commas []int
         for i := idIdx + 2; i &lt; rbIdx; i++ </span>{
                 <span class="cov8" title="1">tk := toks[i]
@@ -17572,13 +17581,17 @@ func (st *State) TranspileGoNDimIndex(toks Tokens, code string, gtoks *Tokens, i
         <span class="cov8" title="1">if len(commas) == 0 </span>{ // not multidim
                 <span class="cov8" title="1">return -1
 </span>        }
+
+        // The address of the element is taken with ValuePtr, without the &amp;
+        // that precedes the receiver expression, already in gtoks.
         <span class="cov8" title="1">isPtr := false
-        if idIdx &gt; 0 &amp;&amp; toks[idIdx-1].Tok == token.AND </span>{
-                <span class="cov0" title="0">isPtr = true
-                lgt := len(*gtoks)
-                *gtoks = slices.Delete(*gtoks, lgt-2, lgt-1) // get rid of &amp;
+        if rs := receiverStart(*gtoks); rs &gt; 0 &amp;&amp; (*gtoks)[rs-1].Tok == token.AND </span>{
+                <span class="cov8" title="1">isPtr = true
+                *gtoks = slices.Delete(*gtoks, rs-1, rs)
 </span>        }
-        // now we need to determine if it is a Set based on what happens after rb
+
+        // An assignment after the ] sets the element, with Set or an operator
+        // version of it, such as SetAdd.
         <span class="cov8" title="1">isSet := false
         stok := token.ILLEGAL
         n := len(toks)
@@ -17587,7 +17600,7 @@ func (st *State) TranspileGoNDimIndex(toks Tokens, code string, gtoks *Tokens, i
                 <span class="cov8" title="1">hasComment = true
                 n--
 </span>        }
-        <span class="cov8" title="1">if n-rbIdx &gt; 1 </span>{
+        <span class="cov8" title="1">if !isPtr &amp;&amp; n-rbIdx &gt; 1 </span>{
                 <span class="cov8" title="1">ntk := toks[rbIdx+1].Tok
                 if ntk == token.ASSIGN || (ntk &gt;= token.ADD_ASSIGN &amp;&amp; ntk &lt;= token.QUO_ASSIGN) </span>{
                         <span class="cov8" title="1">isSet = true
@@ -17595,22 +17608,18 @@ func (st *State) TranspileGoNDimIndex(toks Tokens, code string, gtoks *Tokens, i
 </span>                }
         }
         <span class="cov8" title="1">fun := "Value"
-        if isPtr </span>{
-                <span class="cov0" title="0">fun = "ValuePtr"
-                isSet = false
-</span>        } else <span class="cov8" title="1">if isSet </span>{
-                <span class="cov8" title="1">fun = "Set"
-                switch stok </span>{
-                case token.ADD_ASSIGN:
-                        <span class="cov8" title="1">fun += "Add"</span>
-                case token.SUB_ASSIGN:
-                        <span class="cov0" title="0">fun += "Sub"</span>
-                case token.MUL_ASSIGN:
-                        <span class="cov8" title="1">fun += "Mul"</span>
-                case token.QUO_ASSIGN:
-                        <span class="cov0" title="0">fun += "Div"</span>
-                }
+        switch </span>{
+        case isPtr:
+                <span class="cov8" title="1">fun = "ValuePtr"</span>
+        case isSet:
+                <span class="cov8" title="1">fun = "Set" + map[token.Token]string{token.ADD_ASSIGN: "Add", token.SUB_ASSIGN: "Sub", token.MUL_ASSIGN: "Mul", token.QUO_ASSIGN: "Div"}[stok]</span>
         }
+        <span class="cov8" title="1">if nd := len(commas) + 1; nd &lt;= 5 </span>{
+                <span class="cov8" title="1">fun += fmt.Sprintf("%dD", nd)
+</span>        }
+
+        // The arguments are the value set, if any, and the indexes, each
+        // converted to int, as tensor indexes may be of any integer type.
         <span class="cov8" title="1">gtoks.Add(token.PERIOD)
         gtoks.Add(token.IDENT, fun)
         gtoks.Add(token.LPAREN)
@@ -17619,27 +17628,76 @@ func (st *State) TranspileGoNDimIndex(toks Tokens, code string, gtoks *Tokens, i
                 gtoks.Add(token.COMMA)
 </span>        }
         <span class="cov8" title="1">sti := idIdx + 2
-        for _, cp := range commas </span>{
+        for _, cp := range append(commas, rbIdx) </span>{
+                <span class="cov8" title="1">if sti &gt; idIdx+2 </span>{
+                        <span class="cov8" title="1">gtoks.Add(token.COMMA)
+</span>                }
                 <span class="cov8" title="1">gtoks.Add(token.IDENT, "int")
                 gtoks.Add(token.LPAREN)
                 gtoks.AddTokens(st.TranspileGo(toks[sti:cp], code)...)
                 gtoks.Add(token.RPAREN)
-                gtoks.Add(token.COMMA)
-                sti = cp + 1
-</span>        }
-        <span class="cov8" title="1">gtoks.Add(token.IDENT, "int")
-        gtoks.Add(token.LPAREN)
-        gtoks.AddTokens(st.TranspileGo(toks[sti:rbIdx], code)...)
-        gtoks.Add(token.RPAREN)
-        gtoks.Add(token.RPAREN)
-        if isSet </span>{
-                <span class="cov8" title="1">if hasComment </span>{
-                        <span class="cov8" title="1">gtoks.AddTokens(toks[len(toks)-1])
-</span>                }
-                <span class="cov8" title="1">return len(toks)</span>
-        } else {
+                sti = cp + 1</span>
+        }
+        <span class="cov8" title="1">gtoks.Add(token.RPAREN)
+        if !isSet </span>{
                 <span class="cov8" title="1">return rbIdx
 </span>        }
+        <span class="cov8" title="1">if hasComment </span>{
+                <span class="cov8" title="1">gtoks.AddTokens(toks[len(toks)-1])
+</span>        }
+        <span class="cov8" title="1">return len(toks)</span>
+}
+
+// receiverStart returns the index in toks of the start of the primary
+// expression that ends toks, such as x, a.b.x, f(y).x or a[i].x.
+func receiverStart(toks Tokens) int {
+        <span class="cov8" title="1">i := len(toks) - 1
+        for i &gt;= 0 </span>{
+                // Skip back over a bracketed part, such as the arguments of a call
+                // or an index, to the operand that it applies to.
+                <span class="cov8" title="1">switch toks[i].Tok </span>{
+                case token.RPAREN, token.RBRACK:
+                        <span class="cov8" title="1">if lb := leftMatching(toks[:i+1]); lb &gt; 0 </span>{
+                                <span class="cov8" title="1">i = lb - 1
+                                continue</span>
+                        }
+                        <span class="cov0" title="0">return i + 1</span>
+                case token.IDENT:<span class="cov8" title="1"></span>
+                default:
+                        <span class="cov0" title="0">return i + 1</span>
+                }
+
+                // An identifier continues a selector chain if a period precedes it.
+                <span class="cov8" title="1">if i &gt;= 1 &amp;&amp; toks[i-1].Tok == token.PERIOD </span>{
+                        <span class="cov8" title="1">i -= 2
+                        continue</span>
+                }
+                <span class="cov8" title="1">return i</span>
+        }
+        <span class="cov0" title="0">return 0</span>
+}
+
+// leftMatching returns the index of the bracket that matches the bracket
+// that ends toks, or -1 if there is none.
+func leftMatching(toks Tokens) int {
+        <span class="cov8" title="1">rb := toks[len(toks)-1].Tok
+        lb := token.LPAREN
+        if rb == token.RBRACK </span>{
+                <span class="cov8" title="1">lb = token.LBRACK
+</span>        }
+        <span class="cov8" title="1">depth := 0
+        for i := len(toks) - 2; i &gt;= 0; i-- </span>{
+                <span class="cov8" title="1">switch toks[i].Tok </span>{
+                case lb:
+                        <span class="cov8" title="1">if depth == 0 </span>{
+                                <span class="cov8" title="1">return i
+</span>                        }
+                        <span class="cov0" title="0">depth--</span>
+                case rb:
+                        <span class="cov0" title="0">depth++</span>
+                }
+        }
+        <span class="cov0" title="0">return -1</span>
 }
 </pre>
 		
@@ -19054,10 +19112,10 @@ func NewFunction(name string) *Function {
 </span>}
 
 func (fn *Function) AddAtomic(vr *Var) {
-        <span class="cov0" title="0">if fn.Atomics == nil </span>{
-                <span class="cov0" title="0">fn.Atomics = make(map[string]*Var)
+        <span class="cov8" title="1">if fn.Atomics == nil </span>{
+                <span class="cov8" title="1">fn.Atomics = make(map[string]*Var)
 </span>        }
-        <span class="cov0" title="0">fn.Atomics[vr.Name] = vr</span>
+        <span class="cov8" title="1">fn.Atomics[vr.Name] = vr</span>
 }
 
 func (fn *Function) AddVarUsed(vr *Var) {
@@ -19114,7 +19172,7 @@ func (st *State) VarsUsed(funcs map[string]*Function) (avars, uvars map[string]*
         uvars = make(map[string]*Var)
         for _, fn := range funcs </span>{
                 <span class="cov8" title="1">for vn, v := range fn.Atomics </span>{
-                        <span class="cov0" title="0">avars[vn] = v
+                        <span class="cov8" title="1">avars[vn] = v
 </span>                }
                 <span class="cov8" title="1">for vn, v := range fn.VarsUsed </span>{
                         <span class="cov8" title="1">uvars[vn] = v
@@ -20374,7 +20432,7 @@ func (st *State) GenKernelHeader(sy *System, kn *Kernel) string {
                                 <span class="cov8" title="1">b.WriteString(fmt.Sprintf("@group(%d) @binding(%d)\n", vr.Group, vr.Binding))
                                 b.WriteString(fmt.Sprintf("var&lt;%s%s&gt; %s: ", str, access, vr.Name))
                                 if isAtomic </span>{
-                                        <span class="cov0" title="0">b.WriteString(fmt.Sprintf("array&lt;atomic&lt;%s&gt;&gt;;\n", vr.SLType()))
+                                        <span class="cov8" title="1">b.WriteString(fmt.Sprintf("array&lt;atomic&lt;%s&gt;&gt;;\n", vr.SLType()))
 </span>                                } else {
                                         <span class="cov8" title="1">b.WriteString(fmt.Sprintf("array&lt;%s&gt;;\n", vr.SLType()))
 </span>                                }
@@ -20796,7 +20854,7 @@ func (vr *Var) SetTensorKind() {
         case "Uint32":
                 <span class="cov0" title="0">kind = reflect.Uint32</span>
         case "Int32":
-                <span class="cov0" title="0">kind = reflect.Int32</span>
+                <span class="cov8" title="1">kind = reflect.Int32</span>
         default:
                 <span class="cov0" title="0">errors.Log(fmt.Errorf("gosl: variable %q type is not supported: %q", vr.Name, kindStr))</span>
         }
@@ -20810,7 +20868,7 @@ func (vr *Var) SLType() string {
                 case reflect.Float32:
                         <span class="cov8" title="1">return "f32"</span>
                 case reflect.Int32:
-                        <span class="cov0" title="0">return "i32"</span>
+                        <span class="cov8" title="1">return "i32"</span>
                 case reflect.Uint32:
                         <span class="cov0" title="0">return "u32"</span>
                 }
@@ -22981,10 +23039,10 @@ func (p *printer) tensorMethod(x *ast.CallExpr, vr *Var, methName string) {
                 <span class="cov8" title="1">stArg = 1
 </span>        }
         <span class="cov8" title="1">if strings.HasSuffix(methName, "Ptr") </span>{
-                <span class="cov0" title="0">p.print(token.AND)
+                <span class="cov8" title="1">p.print(token.AND)
                 gv := p.GoToSL.GlobalVar(vr.Name)
                 if gv != nil &amp;&amp; p.curFunc != nil &amp;&amp; p.curMethIsAtomic </span>{
-                        <span class="cov0" title="0">p.curFunc.AddAtomic(vr)
+                        <span class="cov8" title="1">p.curFunc.AddAtomic(vr)
 </span>                }
         }
         <span class="cov8" title="1">if vr.NBuffs &gt; 1 </span>{
@@ -23044,6 +23102,17 @@ func (p *printer) tensorMethod(x *ast.CallExpr, vr *Var, methName string) {
         }
 }
 
+// gosl: tensorMethodName returns the name of the variadic tensor method
+// (Value, ValuePtr, Set, SetAdd etc) for the given method name, which may be
+// one of their fixed-arity versions for 2 to 5 indexes, such as Value3D or
+// SetAdd2D, which goal generates for x[i, j, k] in Go code.
+func tensorMethodName(name string) string {
+        <span class="cov8" title="1">if n := len(name); n &gt; 2 &amp;&amp; name[n-1] == 'D' &amp;&amp; name[n-2] &gt;= '2' &amp;&amp; name[n-2] &lt;= '5' </span>{
+                <span class="cov8" title="1">return name[:n-2]
+</span>        }
+        <span class="cov8" title="1">return name</span>
+}
+
 func (p *printer) methodExpr(x *ast.CallExpr, depth int) {
         <span class="cov8" title="1">path := x.Fun.(*ast.SelectorExpr) // we know fun is selector
         methName := path.Sel.Name
@@ -23061,7 +23130,7 @@ func (p *printer) methodExpr(x *ast.CallExpr, depth int) {
         } else <span class="cov8" title="1">if id, ok := path.X.(*ast.Ident); ok </span>{
                 <span class="cov8" title="1">gvr := p.GoToSL.GlobalVar(id.Name)
                 if gvr != nil &amp;&amp; gvr.Tensor </span>{
-                        <span class="cov8" title="1">p.tensorMethod(x, gvr, methName)
+                        <span class="cov8" title="1">p.tensorMethod(x, gvr, tensorMethodName(methName))
                         return
 </span>                }
                 <span class="cov8" title="1">recvPath = id.Name
@@ -23131,10 +23200,10 @@ func (p *printer) methodExpr(x *ast.CallExpr, depth int) {
 </span>        }
         <span class="cov8" title="1">if pathIsPackage </span>{
                 <span class="cov8" title="1">if recvType == "atomic" || recvType == "atomicx" </span>{
-                        <span class="cov0" title="0">p.curMethIsAtomic = true
+                        <span class="cov8" title="1">p.curMethIsAtomic = true
                         switch </span>{
                         case strings.HasPrefix(methName, "Add"):
-                                <span class="cov0" title="0">p.print("atomicAdd")</span>
+                                <span class="cov8" title="1">p.print("atomicAdd")</span>
                         case strings.HasPrefix(methName, "Max"):
                                 <span class="cov0" title="0">p.print("atomicMax")</span>
                         }
@@ -23751,7 +23820,7 @@ func (p *printer) stmt(stmt ast.Stmt, nextIsRBrace bool, nosemi bool) {
                 // gosl: only supporting the for i := range 10 kind of range loop
                 <span class="cov8" title="1">p.print(token.FOR, blank)
                 if s.Key != nil </span>{
-                        <span class="cov8" title="1">p.print(token.LPAREN, "var", blank)
+                        <span class="cov0" title="0">p.print(token.LPAREN, "var", blank)
                         p.expr(s.Key)
                         p.print(token.ASSIGN, "0", token.SEMICOLON, blank)
                         p.expr(s.Key)
@@ -23771,7 +23840,7 @@ func (p *printer) stmt(stmt ast.Stmt, nextIsRBrace bool, nosemi bool) {
                         // p.setPos(s.TokPos)
                         // p.print(s.Tok, blank)
                 } else {
-                        <span class="cov0" title="0">p.print(token.LPAREN, "var", blank)
+                        <span class="cov8" title="1">p.print(token.LPAREN, "var", blank)
                         p.print("i")
                         p.print(token.ASSIGN, "0", token.SEMICOLON, blank)
                         p.print("i")
@@ -24486,8 +24555,9 @@ func (p *printer) funcDecl(d *ast.FuncDecl) {
 </span>        // We have to save startCol only after emitting FUNC; otherwise it can be on a
         // different line (all whitespace preceding the FUNC is emitted only when the
         // FUNC is emitted).
-        <span class="cov8" title="1">startCol := p.out.Column - len("func ")
-        p.print("fn", blank, fname)
+        <span class="cov8" title="1">p.print("fn", blank)
+        startCol := p.out.Column - len("fn ")
+        p.print(fname)
         p.signature(d.Type, d.Recv)
         p.funcBody(p.distanceFrom(d.Pos(), startCol), vtab, d.Body)
         p.curPtrArgs = nil
@@ -31943,30 +32013,30 @@ const (
 )
 
 func GetBodyShape(idx int32) Shapes {
-        <span class="cov8" title="1">return Shapes(math.Float32bits(Bodies.Value(int(idx), int(BodyShape))))
+        <span class="cov8" title="1">return Shapes(math.Float32bits(Bodies.Value2D(int(idx), int(BodyShape))))
 </span>}
 
 func SetBodyShape(idx int32, shape Shapes) {
-        <span class="cov8" title="1">Bodies.Set(math.Float32frombits(uint32(shape)), int(idx), int(BodyShape))
+        <span class="cov8" title="1">Bodies.Set2D(math.Float32frombits(uint32(shape)), int(idx), int(BodyShape))
 </span>}
 
 func SetBodyDynamic(idx, dynIdx int32) {
-        <span class="cov8" title="1">Bodies.Set(math.Float32frombits(uint32(dynIdx)), int(idx), int(BodyDynamic))
+        <span class="cov8" title="1">Bodies.Set2D(math.Float32frombits(uint32(dynIdx)), int(idx), int(BodyDynamic))
 </span>}
 
 func GetBodyDynamic(idx int32) int32 {
-        <span class="cov8" title="1">return int32(math.Float32bits(Bodies.Value(int(idx), int(BodyDynamic))))
+        <span class="cov8" title="1">return int32(math.Float32bits(Bodies.Value2D(int(idx), int(BodyDynamic))))
 </span>}
 
 // SetBodyWorld partitions bodies into different worlds for
 // collision detection: Global bodies = -1 can collide with
 // everything; otherwise only items within the same world collide.
 func SetBodyWorld(idx, w int32) {
-        <span class="cov8" title="1">Bodies.Set(math.Float32frombits(uint32(w)), int(idx), int(BodyWorld))
+        <span class="cov8" title="1">Bodies.Set2D(math.Float32frombits(uint32(w)), int(idx), int(BodyWorld))
 </span>}
 
 func GetBodyWorld(idx int32) int32 {
-        <span class="cov8" title="1">return int32(math.Float32bits(Bodies.Value(int(idx), int(BodyWorld))))
+        <span class="cov8" title="1">return int32(math.Float32bits(Bodies.Value2D(int(idx), int(BodyWorld))))
 </span>}
 
 // SetBodyGroup partitions bodies within worlds into different groups
@@ -31982,42 +32052,42 @@ func GetBodyWorld(idx int32) int32 {
 // within a single joint do not collide with each other, so this
 // does not need to be handled here.
 func SetBodyGroup(idx, w int32) {
-        <span class="cov8" title="1">Bodies.Set(math.Float32frombits(uint32(w)), int(idx), int(BodyGroup))
+        <span class="cov8" title="1">Bodies.Set2D(math.Float32frombits(uint32(w)), int(idx), int(BodyGroup))
 </span>}
 
 func GetBodyGroup(idx int32) int32 {
-        <span class="cov8" title="1">return int32(math.Float32bits(Bodies.Value(int(idx), int(BodyGroup))))
+        <span class="cov8" title="1">return int32(math.Float32bits(Bodies.Value2D(int(idx), int(BodyGroup))))
 </span>}
 
 func BodyHSize(idx int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Bodies.Value(int(idx), int(BodyHSizeX)), Bodies.Value(int(idx), int(BodyHSizeY)), Bodies.Value(int(idx), int(BodyHSizeZ)))
+        <span class="cov8" title="1">return math32.Vec3(Bodies.Value2D(int(idx), int(BodyHSizeX)), Bodies.Value2D(int(idx), int(BodyHSizeY)), Bodies.Value2D(int(idx), int(BodyHSizeZ)))
 </span>}
 
 func SetBodyHSize(idx int32, size math32.Vector3) {
-        <span class="cov8" title="1">Bodies.Set(size.X, int(idx), int(BodyHSizeX))
-        Bodies.Set(size.Y, int(idx), int(BodyHSizeY))
-        Bodies.Set(size.Z, int(idx), int(BodyHSizeZ))
+        <span class="cov8" title="1">Bodies.Set2D(size.X, int(idx), int(BodyHSizeX))
+        Bodies.Set2D(size.Y, int(idx), int(BodyHSizeY))
+        Bodies.Set2D(size.Z, int(idx), int(BodyHSizeZ))
 </span>}
 
 func BodyPos(idx int32) math32.Vector3 {
-        <span class="cov0" title="0">return math32.Vec3(Bodies.Value(int(idx), int(BodyPosX)), Bodies.Value(int(idx), int(BodyPosY)), Bodies.Value(int(idx), int(BodyPosZ)))
+        <span class="cov0" title="0">return math32.Vec3(Bodies.Value2D(int(idx), int(BodyPosX)), Bodies.Value2D(int(idx), int(BodyPosY)), Bodies.Value2D(int(idx), int(BodyPosZ)))
 </span>}
 
 func SetBodyPos(idx int32, pos math32.Vector3) {
-        <span class="cov8" title="1">Bodies.Set(pos.X, int(idx), int(BodyPosX))
-        Bodies.Set(pos.Y, int(idx), int(BodyPosY))
-        Bodies.Set(pos.Z, int(idx), int(BodyPosZ))
+        <span class="cov8" title="1">Bodies.Set2D(pos.X, int(idx), int(BodyPosX))
+        Bodies.Set2D(pos.Y, int(idx), int(BodyPosY))
+        Bodies.Set2D(pos.Z, int(idx), int(BodyPosZ))
 </span>}
 
 func BodyQuat(idx int32) math32.Quat {
-        <span class="cov0" title="0">return math32.NewQuat(Bodies.Value(int(idx), int(BodyQuatX)), Bodies.Value(int(idx), int(BodyQuatY)), Bodies.Value(int(idx), int(BodyQuatZ)), Bodies.Value(int(idx), int(BodyQuatW)))
+        <span class="cov0" title="0">return math32.NewQuat(Bodies.Value2D(int(idx), int(BodyQuatX)), Bodies.Value2D(int(idx), int(BodyQuatY)), Bodies.Value2D(int(idx), int(BodyQuatZ)), Bodies.Value2D(int(idx), int(BodyQuatW)))
 </span>}
 
 func SetBodyQuat(idx int32, rot math32.Quat) {
-        <span class="cov8" title="1">Bodies.Set(rot.X, int(idx), int(BodyQuatX))
-        Bodies.Set(rot.Y, int(idx), int(BodyQuatY))
-        Bodies.Set(rot.Z, int(idx), int(BodyQuatZ))
-        Bodies.Set(rot.W, int(idx), int(BodyQuatW))
+        <span class="cov8" title="1">Bodies.Set2D(rot.X, int(idx), int(BodyQuatX))
+        Bodies.Set2D(rot.Y, int(idx), int(BodyQuatY))
+        Bodies.Set2D(rot.Z, int(idx), int(BodyQuatZ))
+        Bodies.Set2D(rot.W, int(idx), int(BodyQuatW))
 </span>}
 
 // BodyDynamicPos gets the position for dynamic bodies or
@@ -32041,65 +32111,65 @@ func BodyDynamicQuat(idx, cni int32) math32.Quat {
 }
 
 func BodyCom(idx int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Bodies.Value(int(idx), int(BodyComX)), Bodies.Value(int(idx), int(BodyComY)), Bodies.Value(int(idx), int(BodyComZ)))
+        <span class="cov8" title="1">return math32.Vec3(Bodies.Value2D(int(idx), int(BodyComX)), Bodies.Value2D(int(idx), int(BodyComY)), Bodies.Value2D(int(idx), int(BodyComZ)))
 </span>}
 
 func SetBodyCom(idx int32, pos math32.Vector3) {
-        <span class="cov0" title="0">Bodies.Set(pos.X, int(idx), int(BodyComX))
-        Bodies.Set(pos.Y, int(idx), int(BodyComY))
-        Bodies.Set(pos.Z, int(idx), int(BodyComZ))
+        <span class="cov0" title="0">Bodies.Set2D(pos.X, int(idx), int(BodyComX))
+        Bodies.Set2D(pos.Y, int(idx), int(BodyComY))
+        Bodies.Set2D(pos.Z, int(idx), int(BodyComZ))
 </span>}
 
 func BodyInertia(idx int32) math32.Matrix3 {
-        <span class="cov8" title="1">return math32.Mat3(Bodies.Value(int(idx), int(BodyInertiaXX)), Bodies.Value(int(idx), int(BodyInertiaYX)), Bodies.Value(int(idx), int(BodyInertiaZX)),
-                Bodies.Value(int(idx), int(BodyInertiaXY)), Bodies.Value(int(idx), int(BodyInertiaYY)), Bodies.Value(int(idx), int(BodyInertiaZY)),
-                Bodies.Value(int(idx), int(BodyInertiaXZ)), Bodies.Value(int(idx), int(BodyInertiaYZ)), Bodies.Value(int(idx), int(BodyInertiaZZ)))
+        <span class="cov8" title="1">return math32.Mat3(Bodies.Value2D(int(idx), int(BodyInertiaXX)), Bodies.Value2D(int(idx), int(BodyInertiaYX)), Bodies.Value2D(int(idx), int(BodyInertiaZX)),
+                Bodies.Value2D(int(idx), int(BodyInertiaXY)), Bodies.Value2D(int(idx), int(BodyInertiaYY)), Bodies.Value2D(int(idx), int(BodyInertiaZY)),
+                Bodies.Value2D(int(idx), int(BodyInertiaXZ)), Bodies.Value2D(int(idx), int(BodyInertiaYZ)), Bodies.Value2D(int(idx), int(BodyInertiaZZ)))
 </span>}
 
 func BodyInvInertia(idx int32) math32.Matrix3 {
-        <span class="cov8" title="1">return math32.Mat3(Bodies.Value(int(idx), int(BodyInvInertiaXX)), Bodies.Value(int(idx), int(BodyInvInertiaYX)), Bodies.Value(int(idx), int(BodyInvInertiaZX)),
-                Bodies.Value(int(idx), int(BodyInvInertiaXY)), Bodies.Value(int(idx), int(BodyInvInertiaYY)), Bodies.Value(int(idx), int(BodyInvInertiaZY)),
-                Bodies.Value(int(idx), int(BodyInvInertiaXZ)), Bodies.Value(int(idx), int(BodyInvInertiaYZ)), Bodies.Value(int(idx), int(BodyInvInertiaZZ)))
+        <span class="cov8" title="1">return math32.Mat3(Bodies.Value2D(int(idx), int(BodyInvInertiaXX)), Bodies.Value2D(int(idx), int(BodyInvInertiaYX)), Bodies.Value2D(int(idx), int(BodyInvInertiaZX)),
+                Bodies.Value2D(int(idx), int(BodyInvInertiaXY)), Bodies.Value2D(int(idx), int(BodyInvInertiaYY)), Bodies.Value2D(int(idx), int(BodyInvInertiaZY)),
+                Bodies.Value2D(int(idx), int(BodyInvInertiaXZ)), Bodies.Value2D(int(idx), int(BodyInvInertiaYZ)), Bodies.Value2D(int(idx), int(BodyInvInertiaZZ)))
 </span>}
 
 func SetBodyInertia(idx int32, inertia math32.Matrix3) {
         <span class="cov8" title="1">for i := range 9 </span>{
-                <span class="cov8" title="1">Bodies.Set(inertia[i], int(idx), int(int(BodyInertiaXX)+i))
+                <span class="cov8" title="1">Bodies.Set2D(inertia[i], int(idx), int(int(BodyInertiaXX)+i))
 </span>        }
 }
 
 func SetBodyInvInertia(idx int32, invInertia math32.Matrix3) {
         <span class="cov8" title="1">for i := range 9 </span>{
-                <span class="cov8" title="1">Bodies.Set(invInertia[i], int(idx), int(int(BodyInvInertiaXX)+i))
+                <span class="cov8" title="1">Bodies.Set2D(invInertia[i], int(idx), int(int(BodyInvInertiaXX)+i))
 </span>        }
 }
 
 // SetBodyThick specifies the thickness of the body, as a hollow shape.
 // if 0, then it is solid.
 func SetBodyThick(idx int32, val float32) {
-        <span class="cov0" title="0">Bodies.Set(val, int(idx), int(BodyThick))
+        <span class="cov0" title="0">Bodies.Set2D(val, int(idx), int(BodyThick))
 </span>}
 
 // SetBodyBounce specifies the COR or coefficient of restitution (0..1),
 // which determines how elastic the collision is,
 // i.e., final velocity / initial velocity.
 func SetBodyBounce(idx int32, val float32) {
-        <span class="cov0" title="0">Bodies.Set(val, int(idx), int(BodyBounce))
+        <span class="cov0" title="0">Bodies.Set2D(val, int(idx), int(BodyBounce))
 </span>}
 
 // SetBodyFriction is the standard coefficient for linear friction (mu).
 func SetBodyFriction(idx int32, val float32) {
-        <span class="cov0" title="0">Bodies.Set(val, int(idx), int(BodyFriction))
+        <span class="cov0" title="0">Bodies.Set2D(val, int(idx), int(BodyFriction))
 </span>}
 
 // SetBodyFrictionTortion is resistance to spinning at the contact point.
 func SetBodyFrictionTortion(idx int32, val float32) {
-        <span class="cov0" title="0">Bodies.Set(val, int(idx), int(BodyFrictionTortion))
+        <span class="cov0" title="0">Bodies.Set2D(val, int(idx), int(BodyFrictionTortion))
 </span>}
 
 // SetBodyFrictionRolling is resistance to rolling motion at contact.
 func SetBodyFrictionRolling(idx int32, val float32) {
-        <span class="cov0" title="0">Bodies.Set(val, int(idx), int(BodyFrictionRolling))
+        <span class="cov0" title="0">Bodies.Set2D(val, int(idx), int(BodyFrictionRolling))
 </span>}
 
 //gosl:end
@@ -33795,14 +33865,14 @@ func (ml *Model) ConfigJoints() {
         <span class="cov8" title="1">ml.BodyJoints.SetShapeSizes(int(nd), 2, maxi+1)
         for di := range nd </span>{
                 <span class="cov8" title="1">np := int32(len(bjp[di]))
-                ml.BodyJoints.Set(np, int(di), int(0), int(0))
+                ml.BodyJoints.Set3D(np, int(di), int(0), int(0))
                 for i, ji := range bjp[di] </span>{
-                        <span class="cov8" title="1">ml.BodyJoints.Set(ji, int(di), int(0), int(1+i))
+                        <span class="cov8" title="1">ml.BodyJoints.Set3D(ji, int(di), int(0), int(1+i))
 </span>                }
                 <span class="cov8" title="1">nc := int32(len(bjc[di]))
-                ml.BodyJoints.Set(nc, int(di), int(1), int(0))
+                ml.BodyJoints.Set3D(nc, int(di), int(1), int(0))
                 for i, ji := range bjc[di] </span>{
-                        <span class="cov8" title="1">ml.BodyJoints.Set(ji, int(di), int(1), int(1+i))
+                        <span class="cov8" title="1">ml.BodyJoints.Set3D(ji, int(di), int(1), int(1+i))
 </span>                }
         }
         <span class="cov8" title="1">if nj == 0 </span>{
@@ -33821,7 +33891,7 @@ func (ml *Model) ConfigBodies() {
         for bi := range nb </span>{
                 <span class="cov8" title="1">shape := GetBodyShape(bi)
                 size := BodyHSize(bi)
-                mass := Bodies.Value(int(bi), int(BodyMass))
+                mass := Bodies.Value2D(int(bi), int(BodyMass))
                 ml.SetMass(bi, shape, size, mass)
 </span>        }
 }
@@ -33831,7 +33901,7 @@ func (ml *Model) ConfigBodies() {
 func (ml *Model) InitControlState() {
         <span class="cov8" title="1">params := GetParams(0)
         for j := range params.JointDoFsN </span>{
-                <span class="cov8" title="1">JointControls.Set(0, int(j), int(JointTargetPosCur))
+                <span class="cov8" title="1">JointControls.Set2D(0, int(j), int(JointTargetPosCur))
 </span>        }
 }
 
@@ -33936,143 +34006,143 @@ const (
 const BroadContactVarsN = ContactAPointX
 
 func SetBroadContactA(idx, bodIdx int32) {
-        <span class="cov8" title="1">BroadContacts.Set(math.Float32frombits(uint32(bodIdx)), int(idx), int(ContactA))
+        <span class="cov8" title="1">BroadContacts.Set2D(math.Float32frombits(uint32(bodIdx)), int(idx), int(ContactA))
 </span>}
 
 func GetBroadContactA(idx int32) int32 {
-        <span class="cov8" title="1">return int32(math.Float32bits(BroadContacts.Value(int(idx), int(ContactA))))
+        <span class="cov8" title="1">return int32(math.Float32bits(BroadContacts.Value2D(int(idx), int(ContactA))))
 </span>}
 
 func SetBroadContactB(idx, bodIdx int32) {
-        <span class="cov8" title="1">BroadContacts.Set(math.Float32frombits(uint32(bodIdx)), int(idx), int(ContactB))
+        <span class="cov8" title="1">BroadContacts.Set2D(math.Float32frombits(uint32(bodIdx)), int(idx), int(ContactB))
 </span>}
 
 func GetBroadContactB(idx int32) int32 {
-        <span class="cov8" title="1">return int32(math.Float32bits(BroadContacts.Value(int(idx), int(ContactB))))
+        <span class="cov8" title="1">return int32(math.Float32bits(BroadContacts.Value2D(int(idx), int(ContactB))))
 </span>}
 
 func SetBroadContactPointIdx(idx, ptIdx int32) {
-        <span class="cov8" title="1">BroadContacts.Set(math.Float32frombits(uint32(ptIdx)), int(idx), int(ContactPointIdx))
+        <span class="cov8" title="1">BroadContacts.Set2D(math.Float32frombits(uint32(ptIdx)), int(idx), int(ContactPointIdx))
 </span>}
 
 func GetBroadContactPointIdx(idx int32) int32 {
-        <span class="cov8" title="1">return int32(math.Float32bits(BroadContacts.Value(int(idx), int(ContactPointIdx))))
+        <span class="cov8" title="1">return int32(math.Float32bits(BroadContacts.Value2D(int(idx), int(ContactPointIdx))))
 </span>}
 
 //////// Narrow
 
 func SetContactA(idx, bodIdx int32) {
-        <span class="cov0" title="0">Contacts.Set(math.Float32frombits(uint32(bodIdx)), int(idx), int(ContactA))
+        <span class="cov0" title="0">Contacts.Set2D(math.Float32frombits(uint32(bodIdx)), int(idx), int(ContactA))
 </span>}
 
 func GetContactA(idx int32) int32 {
-        <span class="cov0" title="0">return int32(math.Float32bits(Contacts.Value(int(idx), int(ContactA))))
+        <span class="cov0" title="0">return int32(math.Float32bits(Contacts.Value2D(int(idx), int(ContactA))))
 </span>}
 
 func SetContactB(idx, bodIdx int32) {
-        <span class="cov0" title="0">Contacts.Set(math.Float32frombits(uint32(bodIdx)), int(idx), int(ContactB))
+        <span class="cov0" title="0">Contacts.Set2D(math.Float32frombits(uint32(bodIdx)), int(idx), int(ContactB))
 </span>}
 
 func GetContactB(idx int32) int32 {
-        <span class="cov0" title="0">return int32(math.Float32bits(Contacts.Value(int(idx), int(ContactB))))
+        <span class="cov0" title="0">return int32(math.Float32bits(Contacts.Value2D(int(idx), int(ContactB))))
 </span>}
 
 func SetContactPointIdx(idx, ptIdx int32) {
-        <span class="cov0" title="0">Contacts.Set(math.Float32frombits(uint32(ptIdx)), int(idx), int(ContactPointIdx))
+        <span class="cov0" title="0">Contacts.Set2D(math.Float32frombits(uint32(ptIdx)), int(idx), int(ContactPointIdx))
 </span>}
 
 func GetContactPointIdx(idx int32) int32 {
-        <span class="cov0" title="0">return int32(math.Float32bits(Contacts.Value(int(idx), int(ContactPointIdx))))
+        <span class="cov0" title="0">return int32(math.Float32bits(Contacts.Value2D(int(idx), int(ContactPointIdx))))
 </span>}
 
 func ContactAPoint(idx int32) math32.Vector3 {
-        <span class="cov0" title="0">return math32.Vec3(Contacts.Value(int(idx), int(ContactAPointX)), Contacts.Value(int(idx), int(ContactAPointY)), Contacts.Value(int(idx), int(ContactAPointZ)))
+        <span class="cov0" title="0">return math32.Vec3(Contacts.Value2D(int(idx), int(ContactAPointX)), Contacts.Value2D(int(idx), int(ContactAPointY)), Contacts.Value2D(int(idx), int(ContactAPointZ)))
 </span>}
 
 func SetContactAPoint(idx int32, pos math32.Vector3) {
-        <span class="cov0" title="0">Contacts.Set(pos.X, int(idx), int(ContactAPointX))
-        Contacts.Set(pos.Y, int(idx), int(ContactAPointY))
-        Contacts.Set(pos.Z, int(idx), int(ContactAPointZ))
+        <span class="cov0" title="0">Contacts.Set2D(pos.X, int(idx), int(ContactAPointX))
+        Contacts.Set2D(pos.Y, int(idx), int(ContactAPointY))
+        Contacts.Set2D(pos.Z, int(idx), int(ContactAPointZ))
 </span>}
 
 func ContactBPoint(idx int32) math32.Vector3 {
-        <span class="cov0" title="0">return math32.Vec3(Contacts.Value(int(idx), int(ContactBPointX)), Contacts.Value(int(idx), int(ContactBPointY)), Contacts.Value(int(idx), int(ContactBPointZ)))
+        <span class="cov0" title="0">return math32.Vec3(Contacts.Value2D(int(idx), int(ContactBPointX)), Contacts.Value2D(int(idx), int(ContactBPointY)), Contacts.Value2D(int(idx), int(ContactBPointZ)))
 </span>}
 
 func SetContactBPoint(idx int32, pos math32.Vector3) {
-        <span class="cov0" title="0">Contacts.Set(pos.X, int(idx), int(ContactBPointX))
-        Contacts.Set(pos.Y, int(idx), int(ContactBPointY))
-        Contacts.Set(pos.Z, int(idx), int(ContactBPointZ))
+        <span class="cov0" title="0">Contacts.Set2D(pos.X, int(idx), int(ContactBPointX))
+        Contacts.Set2D(pos.Y, int(idx), int(ContactBPointY))
+        Contacts.Set2D(pos.Z, int(idx), int(ContactBPointZ))
 </span>}
 
 func ContactAOff(idx int32) math32.Vector3 {
-        <span class="cov0" title="0">return math32.Vec3(Contacts.Value(int(idx), int(ContactAOffX)), Contacts.Value(int(idx), int(ContactAOffY)), Contacts.Value(int(idx), int(ContactAOffZ)))
+        <span class="cov0" title="0">return math32.Vec3(Contacts.Value2D(int(idx), int(ContactAOffX)), Contacts.Value2D(int(idx), int(ContactAOffY)), Contacts.Value2D(int(idx), int(ContactAOffZ)))
 </span>}
 
 func SetContactAOff(idx int32, pos math32.Vector3) {
-        <span class="cov0" title="0">Contacts.Set(pos.X, int(idx), int(ContactAOffX))
-        Contacts.Set(pos.Y, int(idx), int(ContactAOffY))
-        Contacts.Set(pos.Z, int(idx), int(ContactAOffZ))
+        <span class="cov0" title="0">Contacts.Set2D(pos.X, int(idx), int(ContactAOffX))
+        Contacts.Set2D(pos.Y, int(idx), int(ContactAOffY))
+        Contacts.Set2D(pos.Z, int(idx), int(ContactAOffZ))
 </span>}
 
 func ContactBOff(idx int32) math32.Vector3 {
-        <span class="cov0" title="0">return math32.Vec3(Contacts.Value(int(idx), int(ContactBOffX)), Contacts.Value(int(idx), int(ContactBOffY)), Contacts.Value(int(idx), int(ContactBOffZ)))
+        <span class="cov0" title="0">return math32.Vec3(Contacts.Value2D(int(idx), int(ContactBOffX)), Contacts.Value2D(int(idx), int(ContactBOffY)), Contacts.Value2D(int(idx), int(ContactBOffZ)))
 </span>}
 
 func SetContactBOff(idx int32, pos math32.Vector3) {
-        <span class="cov0" title="0">Contacts.Set(pos.X, int(idx), int(ContactBOffX))
-        Contacts.Set(pos.Y, int(idx), int(ContactBOffY))
-        Contacts.Set(pos.Z, int(idx), int(ContactBOffZ))
+        <span class="cov0" title="0">Contacts.Set2D(pos.X, int(idx), int(ContactBOffX))
+        Contacts.Set2D(pos.Y, int(idx), int(ContactBOffY))
+        Contacts.Set2D(pos.Z, int(idx), int(ContactBOffZ))
 </span>}
 
 func ContactNorm(idx int32) math32.Vector3 {
-        <span class="cov0" title="0">return math32.Vec3(Contacts.Value(int(idx), int(ContactNormX)), Contacts.Value(int(idx), int(ContactNormY)), Contacts.Value(int(idx), int(ContactNormZ)))
+        <span class="cov0" title="0">return math32.Vec3(Contacts.Value2D(int(idx), int(ContactNormX)), Contacts.Value2D(int(idx), int(ContactNormY)), Contacts.Value2D(int(idx), int(ContactNormZ)))
 </span>}
 
 func SetContactNorm(idx int32, pos math32.Vector3) {
-        <span class="cov0" title="0">Contacts.Set(pos.X, int(idx), int(ContactNormX))
-        Contacts.Set(pos.Y, int(idx), int(ContactNormY))
-        Contacts.Set(pos.Z, int(idx), int(ContactNormZ))
+        <span class="cov0" title="0">Contacts.Set2D(pos.X, int(idx), int(ContactNormX))
+        Contacts.Set2D(pos.Y, int(idx), int(ContactNormY))
+        Contacts.Set2D(pos.Z, int(idx), int(ContactNormZ))
 </span>}
 
 func ContactADelta(idx int32) math32.Vector3 {
-        <span class="cov0" title="0">return math32.Vec3(Contacts.Value(int(idx), int(ContactADeltaX)), Contacts.Value(int(idx), int(ContactADeltaY)), Contacts.Value(int(idx), int(ContactADeltaZ)))
+        <span class="cov0" title="0">return math32.Vec3(Contacts.Value2D(int(idx), int(ContactADeltaX)), Contacts.Value2D(int(idx), int(ContactADeltaY)), Contacts.Value2D(int(idx), int(ContactADeltaZ)))
 </span>}
 
 func SetContactADelta(idx int32, pos math32.Vector3) {
-        <span class="cov0" title="0">Contacts.Set(pos.X, int(idx), int(ContactADeltaX))
-        Contacts.Set(pos.Y, int(idx), int(ContactADeltaY))
-        Contacts.Set(pos.Z, int(idx), int(ContactADeltaZ))
+        <span class="cov0" title="0">Contacts.Set2D(pos.X, int(idx), int(ContactADeltaX))
+        Contacts.Set2D(pos.Y, int(idx), int(ContactADeltaY))
+        Contacts.Set2D(pos.Z, int(idx), int(ContactADeltaZ))
 </span>}
 
 func ContactAAngDelta(idx int32) math32.Vector3 {
-        <span class="cov0" title="0">return math32.Vec3(Contacts.Value(int(idx), int(ContactAAngDeltaX)), Contacts.Value(int(idx), int(ContactAAngDeltaY)), Contacts.Value(int(idx), int(ContactAAngDeltaZ)))
+        <span class="cov0" title="0">return math32.Vec3(Contacts.Value2D(int(idx), int(ContactAAngDeltaX)), Contacts.Value2D(int(idx), int(ContactAAngDeltaY)), Contacts.Value2D(int(idx), int(ContactAAngDeltaZ)))
 </span>}
 
 func SetContactAAngDelta(idx int32, pos math32.Vector3) {
-        <span class="cov0" title="0">Contacts.Set(pos.X, int(idx), int(ContactAAngDeltaX))
-        Contacts.Set(pos.Y, int(idx), int(ContactAAngDeltaY))
-        Contacts.Set(pos.Z, int(idx), int(ContactAAngDeltaZ))
+        <span class="cov0" title="0">Contacts.Set2D(pos.X, int(idx), int(ContactAAngDeltaX))
+        Contacts.Set2D(pos.Y, int(idx), int(ContactAAngDeltaY))
+        Contacts.Set2D(pos.Z, int(idx), int(ContactAAngDeltaZ))
 </span>}
 
 func ContactBDelta(idx int32) math32.Vector3 {
-        <span class="cov0" title="0">return math32.Vec3(Contacts.Value(int(idx), int(ContactBDeltaX)), Contacts.Value(int(idx), int(ContactBDeltaY)), Contacts.Value(int(idx), int(ContactBDeltaZ)))
+        <span class="cov0" title="0">return math32.Vec3(Contacts.Value2D(int(idx), int(ContactBDeltaX)), Contacts.Value2D(int(idx), int(ContactBDeltaY)), Contacts.Value2D(int(idx), int(ContactBDeltaZ)))
 </span>}
 
 func SetContactBDelta(idx int32, pos math32.Vector3) {
-        <span class="cov0" title="0">Contacts.Set(pos.X, int(idx), int(ContactBDeltaX))
-        Contacts.Set(pos.Y, int(idx), int(ContactBDeltaY))
-        Contacts.Set(pos.Z, int(idx), int(ContactBDeltaZ))
+        <span class="cov0" title="0">Contacts.Set2D(pos.X, int(idx), int(ContactBDeltaX))
+        Contacts.Set2D(pos.Y, int(idx), int(ContactBDeltaY))
+        Contacts.Set2D(pos.Z, int(idx), int(ContactBDeltaZ))
 </span>}
 
 func ContactBAngDelta(idx int32) math32.Vector3 {
-        <span class="cov0" title="0">return math32.Vec3(Contacts.Value(int(idx), int(ContactBAngDeltaX)), Contacts.Value(int(idx), int(ContactBAngDeltaY)), Contacts.Value(int(idx), int(ContactBAngDeltaZ)))
+        <span class="cov0" title="0">return math32.Vec3(Contacts.Value2D(int(idx), int(ContactBAngDeltaX)), Contacts.Value2D(int(idx), int(ContactBAngDeltaY)), Contacts.Value2D(int(idx), int(ContactBAngDeltaZ)))
 </span>}
 
 func SetContactBAngDelta(idx int32, pos math32.Vector3) {
-        <span class="cov0" title="0">Contacts.Set(pos.X, int(idx), int(ContactBAngDeltaX))
-        Contacts.Set(pos.Y, int(idx), int(ContactBAngDeltaY))
-        Contacts.Set(pos.Z, int(idx), int(ContactBAngDeltaZ))
+        <span class="cov0" title="0">Contacts.Set2D(pos.X, int(idx), int(ContactBAngDeltaX))
+        Contacts.Set2D(pos.Y, int(idx), int(ContactBAngDeltaY))
+        Contacts.Set2D(pos.Z, int(idx), int(ContactBAngDeltaZ))
 </span>}
 
 func WorldsCollide(wa, wb int32) bool {
@@ -34104,8 +34174,8 @@ func CollisionBroad(i uint32) { //gosl:kernel
         if ci &gt;= params.BodyCollidePairsN </span>{
                 <span class="cov0" title="0">return
 </span>        }
-        <span class="cov8" title="1">biA := BodyCollidePairs.Value(int(ci), int(0))
-        biB := BodyCollidePairs.Value(int(ci), int(1))
+        <span class="cov8" title="1">biA := BodyCollidePairs.Value2D(int(ci), int(0))
+        biB := BodyCollidePairs.Value2D(int(ci), int(1))
 </span>
         <span class="cov8" title="1">xwAR := BodyDynamicPos(biA, params.Cur)
         xwAQ := BodyDynamicQuat(biA, params.Cur)
@@ -34116,7 +34186,7 @@ func CollisionBroad(i uint32) { //gosl:kernel
         <span class="cov8" title="1">sA := GetBodyShape(biA)
         sB := GetBodyShape(biB)
 </span>
-        <span class="cov8" title="1">rb := Bodies.Value(int(biB), int(BodyRadius))
+        <span class="cov8" title="1">rb := Bodies.Value2D(int(biB), int(BodyRadius))
 </span>        //    if type_a == GeoType.PLANE and type_b == GeoType.PLANE:
         //        return
 
@@ -34140,7 +34210,7 @@ func CollisionBroad(i uint32) { //gosl:kernel
                 // fmt.Println("broad ct plane:", queryB, szA, closest, d, rb, margin)
         } else {
                 <span class="cov8" title="1">d := slmath.Length3(xwAR.Sub(xwBR))
-                ra := Bodies.Value(int(biA), int(BodyRadius))
+                ra := Bodies.Value2D(int(biA), int(BodyRadius))
                 if d &gt; ra+rb+margin </span>{
                         <span class="cov8" title="1">return
 </span>                }
@@ -34279,8 +34349,8 @@ func CollisionNarrow(i uint32) { //gosl:kernel
         SetContactAOff(nci, offA)
         SetContactBOff(nci, offB)
         SetContactNorm(nci, norm)
-        Contacts.Set(offMagA, int(nci), int(ContactAThick))
-        Contacts.Set(offMagB, int(nci), int(ContactBThick))</span>
+        Contacts.Set2D(offMagA, int(nci), int(ContactAThick))
+        Contacts.Set2D(offMagB, int(nci), int(ContactBThick))</span>
 }
 
 // newton: solvers/xpbd/kernels.py: solve_body_contact_positions
@@ -34312,8 +34382,8 @@ func StepBodyContacts(i uint32) { //gosl:kernel
 </span>
         <span class="cov0" title="0">ctAw := slmath.MulSpatialPoint(r1A, q1A, ctA)
         ctBw := slmath.MulSpatialPoint(r1B, q1B, ctB)
-        thickA := Contacts.Value(int(ci), int(ContactAThick))
-        thickB := Contacts.Value(int(ci), int(ContactBThick))
+        thickA := Contacts.Value2D(int(ci), int(ContactAThick))
+        thickB := Contacts.Value2D(int(ci), int(ContactBThick))
         thick := thickA + thickB
         nnorm := ContactNorm(ci)
         norm := slmath.Negate3(nnorm)
@@ -34321,7 +34391,7 @@ func StepBodyContacts(i uint32) { //gosl:kernel
 
         <span class="cov0" title="0">d := slmath.Dot3(norm, ctBw.Sub(ctAw)) - thick
         if d &gt;= 0.0 </span>{ // todo: should this be margin or not?
-                <span class="cov0" title="0">Contacts.Set(0.0, int(ci), int(ContactWeight))
+                <span class="cov0" title="0">Contacts.Set2D(0.0, int(ci), int(ContactWeight))
                 z := math32.Vec3(0, 0, 0)
                 SetContactADelta(ci, z)
                 SetContactBDelta(ci, z)
@@ -34330,11 +34400,11 @@ func StepBodyContacts(i uint32) { //gosl:kernel
                 return
 </span>        }
         <span class="cov0" title="0">comA := BodyCom(biA)
-        mInvA := Bodies.Value(int(biA), int(BodyInvMass))
+        mInvA := Bodies.Value2D(int(biA), int(BodyInvMass))
         iInvA := BodyInvInertia(biA)
 </span>
         <span class="cov0" title="0">comB := BodyCom(biB)
-        mInvB := Bodies.Value(int(biB), int(BodyInvMass))
+        mInvB := Bodies.Value2D(int(biB), int(BodyInvMass))
         iInvB := BodyInvInertia(biB)
 </span>
         <span class="cov0" title="0">var w1A, w1B math32.Vector3
@@ -34346,10 +34416,10 @@ func StepBodyContacts(i uint32) { //gosl:kernel
 </span>        }
 
         // use average contact material properties
-        <span class="cov0" title="0">mu := 0.5 * (Bodies.Value(int(biA), int(BodyFriction)) + Bodies.Value(int(biB), int(BodyFriction)))
-        frTors := 0.5 * (Bodies.Value(int(biA), int(BodyFrictionTortion)) + Bodies.Value(int(biB), int(BodyFrictionTortion)))
-        frRoll := 0.5 * (Bodies.Value(int(biA), int(BodyFrictionRolling)) + Bodies.Value(int(biB), int(BodyFrictionRolling)))
-        bounce := 0.5 * (Bodies.Value(int(biA), int(BodyBounce)) + Bodies.Value(int(biB), int(BodyBounce)))
+        <span class="cov0" title="0">mu := 0.5 * (Bodies.Value2D(int(biA), int(BodyFriction)) + Bodies.Value2D(int(biB), int(BodyFriction)))
+        frTors := 0.5 * (Bodies.Value2D(int(biA), int(BodyFrictionTortion)) + Bodies.Value2D(int(biB), int(BodyFrictionTortion)))
+        frRoll := 0.5 * (Bodies.Value2D(int(biA), int(BodyFrictionRolling)) + Bodies.Value2D(int(biB), int(BodyFrictionRolling)))
+        bounce := 0.5 * (Bodies.Value2D(int(biA), int(BodyBounce)) + Bodies.Value2D(int(biB), int(BodyBounce)))
 </span>
         // moment arms
         <span class="cov0" title="0">dA := ctAw.Sub(slmath.MulSpatialPoint(r1A, q1A, comA))
@@ -34480,7 +34550,7 @@ func StepBodyContacts(i uint32) { //gosl:kernel
                 }
         }
 
-        <span class="cov0" title="0">Contacts.Set(1.0, int(ci), int(ContactWeight))
+        <span class="cov0" title="0">Contacts.Set2D(1.0, int(ci), int(ContactWeight))
         SetContactADelta(ci, linDeltaA)
         SetContactBDelta(ci, linDeltaB)
         SetContactAAngDelta(ci, angDeltaA)
@@ -34496,7 +34566,7 @@ func StepBodyContactDeltas(i uint32) { //gosl:kernel
                 <span class="cov0" title="0">return
 </span>        }
         <span class="cov8" title="1">bi := DynamicBody(di)
-        invMass := Bodies.Value(int(bi), int(BodyInvMass))
+        invMass := Bodies.Value2D(int(bi), int(BodyInvMass))
         if invMass == 0 </span>{
                 <span class="cov0" title="0">return // no updates
 </span>        }
@@ -34506,7 +34576,7 @@ func StepBodyContactDeltas(i uint32) { //gosl:kernel
         angDel := math32.Vec3(0, 0, 0)
         tw := float32(0)
         for ci := range cmax </span>{
-                <span class="cov0" title="0">wt := Contacts.Value(int(ci), int(ContactWeight))
+                <span class="cov0" title="0">wt := Contacts.Value2D(int(ci), int(ContactWeight))
                 if wt == 0 </span>{ // 0 = no actual; else 1
                         <span class="cov0" title="0">continue</span>
                 }
@@ -34527,7 +34597,7 @@ func StepBodyContactDeltas(i uint32) { //gosl:kernel
                         angDel = angDel.Add(a)
 </span>                }
         }
-        <span class="cov8" title="1">Dynamics.Set(tw, int(di), int(params.Next), int(DynContactWeight))
+        <span class="cov8" title="1">Dynamics.Set3D(tw, int(di), int(params.Next), int(DynContactWeight))
         StepBodyDeltas(di, bi, true, tw, linDel, angDel)</span>
 }
 
@@ -34559,9 +34629,9 @@ func (ml *Model) IsChildDynamic(dip, dic int32) bool {
         <span class="cov8" title="1">if dip &lt; 0 || dic &lt; 0 </span>{
                 <span class="cov0" title="0">return false
 </span>        }
-        <span class="cov8" title="1">npja := ml.BodyJoints.Value(int(dip), int(0), int(0))
+        <span class="cov8" title="1">npja := ml.BodyJoints.Value3D(int(dip), int(0), int(0))
         for j := range npja </span>{
-                <span class="cov8" title="1">ji := ml.BodyJoints.Value(int(dip), int(0), int(1+j))
+                <span class="cov8" title="1">ji := ml.BodyJoints.Value3D(int(dip), int(0), int(1+j))
                 jci := JointChildIndex(ji)
                 if jci == dic </span>{
                         <span class="cov8" title="1">return true
@@ -34612,11 +34682,11 @@ func (ml *Model) ConfigBodyCollidePairs() {
                         <span class="cov8" title="1">sA := GetBodyShape(a)
                         sB := GetBodyShape(b)
                         if sA &lt;= sB </span>{
-                                <span class="cov8" title="1">pt.Set(a, int(np), int(0))
-                                pt.Set(b, int(np), int(1))
+                                <span class="cov8" title="1">pt.Set2D(a, int(np), int(0))
+                                pt.Set2D(b, int(np), int(1))
 </span>                        } else {
-                                <span class="cov0" title="0">pt.Set(b, int(np), int(0))
-                                pt.Set(a, int(np), int(1))
+                                <span class="cov0" title="0">pt.Set2D(b, int(np), int(0))
+                                pt.Set2D(a, int(np), int(1))
 </span>                        }
                         <span class="cov8" title="1">np++</span>
                 }
@@ -34640,8 +34710,8 @@ func (ml *Model) SetMaxContacts() {
 </span>
         <span class="cov8" title="1">n := int32(0)
         for ci := range params.BodyCollidePairsN </span>{
-                <span class="cov8" title="1">biA := BodyCollidePairs.Value(int(ci), int(0))
-                biB := BodyCollidePairs.Value(int(ci), int(1))
+                <span class="cov8" title="1">biA := BodyCollidePairs.Value2D(int(ci), int(0))
+                biB := BodyCollidePairs.Value2D(int(ci), int(1))
 </span>
                 // note: sA &lt;= sB
                 <span class="cov8" title="1">sA := GetBodyShape(biA)
@@ -34719,11 +34789,11 @@ const (
 // SetJointControl sets the control for given joint, dof and parameter
 // to given value.
 func SetJointControl(idx, dof int32, vr JointControlVars, value float32) {
-        <span class="cov8" title="1">JointControls.Set(value, int(JointDoFIndex(idx, dof)), int(vr))
+        <span class="cov8" title="1">JointControls.Set2D(value, int(JointDoFIndex(idx, dof)), int(vr))
 </span>}
 
 func JointControl(idx, dof int32, vr JointControlVars) float32 {
-        <span class="cov8" title="1">return JointControls.Value(int(JointDoFIndex(idx, dof)), int(vr))
+        <span class="cov8" title="1">return JointControls.Value2D(int(JointDoFIndex(idx, dof)), int(vr))
 </span>}
 
 // SetJointControlForce sets the force for given joint, dof to given value.
@@ -34862,115 +34932,115 @@ const (
 
 func SetDynamicBody(idx, bodyIdx int32) {
         <span class="cov8" title="1">bi := math.Float32frombits(uint32(bodyIdx))
-        Dynamics.Set(bi, int(idx), int(0), int(DynBody))
-        Dynamics.Set(bi, int(idx), int(1), int(DynBody))
+        Dynamics.Set3D(bi, int(idx), int(0), int(DynBody))
+        Dynamics.Set3D(bi, int(idx), int(1), int(DynBody))
 </span>}
 
 func DynamicBody(idx int32) int32 {
-        <span class="cov8" title="1">return int32(math.Float32bits(Dynamics.Value(int(idx), int(0), int(DynBody))))
+        <span class="cov8" title="1">return int32(math.Float32bits(Dynamics.Value3D(int(idx), int(0), int(DynBody))))
 </span>}
 
 func DynamicPos(idx, cni int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Dynamics.Value(int(idx), int(cni), int(DynPosX)), Dynamics.Value(int(idx), int(cni), int(DynPosY)), Dynamics.Value(int(idx), int(cni), int(DynPosZ)))
+        <span class="cov8" title="1">return math32.Vec3(Dynamics.Value3D(int(idx), int(cni), int(DynPosX)), Dynamics.Value3D(int(idx), int(cni), int(DynPosY)), Dynamics.Value3D(int(idx), int(cni), int(DynPosZ)))
 </span>}
 
 func SetDynamicPos(idx, cni int32, pos math32.Vector3) {
-        <span class="cov8" title="1">Dynamics.Set(pos.X, int(idx), int(cni), int(DynPosX))
-        Dynamics.Set(pos.Y, int(idx), int(cni), int(DynPosY))
-        Dynamics.Set(pos.Z, int(idx), int(cni), int(DynPosZ))
+        <span class="cov8" title="1">Dynamics.Set3D(pos.X, int(idx), int(cni), int(DynPosX))
+        Dynamics.Set3D(pos.Y, int(idx), int(cni), int(DynPosY))
+        Dynamics.Set3D(pos.Z, int(idx), int(cni), int(DynPosZ))
 </span>}
 
 func DynamicQuat(idx, cni int32) math32.Quat {
-        <span class="cov8" title="1">return math32.NewQuat(Dynamics.Value(int(idx), int(cni), int(DynQuatX)), Dynamics.Value(int(idx), int(cni), int(DynQuatY)), Dynamics.Value(int(idx), int(cni), int(DynQuatZ)), Dynamics.Value(int(idx), int(cni), int(DynQuatW)))
+        <span class="cov8" title="1">return math32.NewQuat(Dynamics.Value3D(int(idx), int(cni), int(DynQuatX)), Dynamics.Value3D(int(idx), int(cni), int(DynQuatY)), Dynamics.Value3D(int(idx), int(cni), int(DynQuatZ)), Dynamics.Value3D(int(idx), int(cni), int(DynQuatW)))
 </span>}
 
 func SetDynamicQuat(idx, cni int32, rot math32.Quat) {
-        <span class="cov8" title="1">Dynamics.Set(rot.X, int(idx), int(cni), int(DynQuatX))
-        Dynamics.Set(rot.Y, int(idx), int(cni), int(DynQuatY))
-        Dynamics.Set(rot.Z, int(idx), int(cni), int(DynQuatZ))
-        Dynamics.Set(rot.W, int(idx), int(cni), int(DynQuatW))
+        <span class="cov8" title="1">Dynamics.Set3D(rot.X, int(idx), int(cni), int(DynQuatX))
+        Dynamics.Set3D(rot.Y, int(idx), int(cni), int(DynQuatY))
+        Dynamics.Set3D(rot.Z, int(idx), int(cni), int(DynQuatZ))
+        Dynamics.Set3D(rot.W, int(idx), int(cni), int(DynQuatW))
 </span>}
 
 func DynamicVel(idx, cni int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Dynamics.Value(int(idx), int(cni), int(DynVelX)), Dynamics.Value(int(idx), int(cni), int(DynVelY)), Dynamics.Value(int(idx), int(cni), int(DynVelZ)))
+        <span class="cov8" title="1">return math32.Vec3(Dynamics.Value3D(int(idx), int(cni), int(DynVelX)), Dynamics.Value3D(int(idx), int(cni), int(DynVelY)), Dynamics.Value3D(int(idx), int(cni), int(DynVelZ)))
 </span>}
 
 func SetDynamicVel(idx, cni int32, vel math32.Vector3) {
-        <span class="cov8" title="1">Dynamics.Set(vel.X, int(idx), int(cni), int(DynVelX))
-        Dynamics.Set(vel.Y, int(idx), int(cni), int(DynVelY))
-        Dynamics.Set(vel.Z, int(idx), int(cni), int(DynVelZ))
+        <span class="cov8" title="1">Dynamics.Set3D(vel.X, int(idx), int(cni), int(DynVelX))
+        Dynamics.Set3D(vel.Y, int(idx), int(cni), int(DynVelY))
+        Dynamics.Set3D(vel.Z, int(idx), int(cni), int(DynVelZ))
 </span>}
 
 func DynamicAcc(idx, cni int32) math32.Vector3 {
-        <span class="cov0" title="0">return math32.Vec3(Dynamics.Value(int(idx), int(cni), int(DynAccX)), Dynamics.Value(int(idx), int(cni), int(DynAccY)), Dynamics.Value(int(idx), int(cni), int(DynAccZ)))
+        <span class="cov0" title="0">return math32.Vec3(Dynamics.Value3D(int(idx), int(cni), int(DynAccX)), Dynamics.Value3D(int(idx), int(cni), int(DynAccY)), Dynamics.Value3D(int(idx), int(cni), int(DynAccZ)))
 </span>}
 
 func SetDynamicAcc(idx, cni int32, acc math32.Vector3) {
-        <span class="cov8" title="1">Dynamics.Set(acc.X, int(idx), int(cni), int(DynAccX))
-        Dynamics.Set(acc.Y, int(idx), int(cni), int(DynAccY))
-        Dynamics.Set(acc.Z, int(idx), int(cni), int(DynAccZ))
+        <span class="cov8" title="1">Dynamics.Set3D(acc.X, int(idx), int(cni), int(DynAccX))
+        Dynamics.Set3D(acc.Y, int(idx), int(cni), int(DynAccY))
+        Dynamics.Set3D(acc.Z, int(idx), int(cni), int(DynAccZ))
 </span>}
 
 func DynamicForce(idx, cni int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Dynamics.Value(int(idx), int(cni), int(DynForceX)), Dynamics.Value(int(idx), int(cni), int(DynForceY)), Dynamics.Value(int(idx), int(cni), int(DynForceZ)))
+        <span class="cov8" title="1">return math32.Vec3(Dynamics.Value3D(int(idx), int(cni), int(DynForceX)), Dynamics.Value3D(int(idx), int(cni), int(DynForceY)), Dynamics.Value3D(int(idx), int(cni), int(DynForceZ)))
 </span>}
 
 func SetDynamicForce(idx, cni int32, force math32.Vector3) {
-        <span class="cov8" title="1">Dynamics.Set(force.X, int(idx), int(cni), int(DynForceX))
-        Dynamics.Set(force.Y, int(idx), int(cni), int(DynForceY))
-        Dynamics.Set(force.Z, int(idx), int(cni), int(DynForceZ))
+        <span class="cov8" title="1">Dynamics.Set3D(force.X, int(idx), int(cni), int(DynForceX))
+        Dynamics.Set3D(force.Y, int(idx), int(cni), int(DynForceY))
+        Dynamics.Set3D(force.Z, int(idx), int(cni), int(DynForceZ))
 </span>}
 
 func DynamicTorque(idx, cni int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Dynamics.Value(int(idx), int(cni), int(DynTorqueX)), Dynamics.Value(int(idx), int(cni), int(DynTorqueY)), Dynamics.Value(int(idx), int(cni), int(DynTorqueZ)))
+        <span class="cov8" title="1">return math32.Vec3(Dynamics.Value3D(int(idx), int(cni), int(DynTorqueX)), Dynamics.Value3D(int(idx), int(cni), int(DynTorqueY)), Dynamics.Value3D(int(idx), int(cni), int(DynTorqueZ)))
 </span>}
 
 func SetDynamicTorque(idx, cni int32, torque math32.Vector3) {
-        <span class="cov8" title="1">Dynamics.Set(torque.X, int(idx), int(cni), int(DynTorqueX))
-        Dynamics.Set(torque.Y, int(idx), int(cni), int(DynTorqueY))
-        Dynamics.Set(torque.Z, int(idx), int(cni), int(DynTorqueZ))
+        <span class="cov8" title="1">Dynamics.Set3D(torque.X, int(idx), int(cni), int(DynTorqueX))
+        Dynamics.Set3D(torque.Y, int(idx), int(cni), int(DynTorqueY))
+        Dynamics.Set3D(torque.Z, int(idx), int(cni), int(DynTorqueZ))
 </span>}
 
 func DynamicAngVel(idx, cni int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Dynamics.Value(int(idx), int(cni), int(DynAngVelX)), Dynamics.Value(int(idx), int(cni), int(DynAngVelY)), Dynamics.Value(int(idx), int(cni), int(DynAngVelZ)))
+        <span class="cov8" title="1">return math32.Vec3(Dynamics.Value3D(int(idx), int(cni), int(DynAngVelX)), Dynamics.Value3D(int(idx), int(cni), int(DynAngVelY)), Dynamics.Value3D(int(idx), int(cni), int(DynAngVelZ)))
 </span>}
 
 func SetDynamicAngVel(idx, cni int32, angVel math32.Vector3) {
-        <span class="cov8" title="1">Dynamics.Set(angVel.X, int(idx), int(cni), int(DynAngVelX))
-        Dynamics.Set(angVel.Y, int(idx), int(cni), int(DynAngVelY))
-        Dynamics.Set(angVel.Z, int(idx), int(cni), int(DynAngVelZ))
+        <span class="cov8" title="1">Dynamics.Set3D(angVel.X, int(idx), int(cni), int(DynAngVelX))
+        Dynamics.Set3D(angVel.Y, int(idx), int(cni), int(DynAngVelY))
+        Dynamics.Set3D(angVel.Z, int(idx), int(cni), int(DynAngVelZ))
 </span>}
 
 func DynamicAngAcc(idx, cni int32) math32.Vector3 {
-        <span class="cov0" title="0">return math32.Vec3(Dynamics.Value(int(idx), int(cni), int(DynAngAccX)), Dynamics.Value(int(idx), int(cni), int(DynAngAccY)), Dynamics.Value(int(idx), int(cni), int(DynAngAccZ)))
+        <span class="cov0" title="0">return math32.Vec3(Dynamics.Value3D(int(idx), int(cni), int(DynAngAccX)), Dynamics.Value3D(int(idx), int(cni), int(DynAngAccY)), Dynamics.Value3D(int(idx), int(cni), int(DynAngAccZ)))
 </span>}
 
 func SetDynamicAngAcc(idx, cni int32, angAcc math32.Vector3) {
-        <span class="cov8" title="1">Dynamics.Set(angAcc.X, int(idx), int(cni), int(DynAngAccX))
-        Dynamics.Set(angAcc.Y, int(idx), int(cni), int(DynAngAccY))
-        Dynamics.Set(angAcc.Z, int(idx), int(cni), int(DynAngAccZ))
+        <span class="cov8" title="1">Dynamics.Set3D(angAcc.X, int(idx), int(cni), int(DynAngAccX))
+        Dynamics.Set3D(angAcc.Y, int(idx), int(cni), int(DynAngAccY))
+        Dynamics.Set3D(angAcc.Z, int(idx), int(cni), int(DynAngAccZ))
 </span>}
 
 //////// Accumulating deltas
 
 func DynamicDelta(idx, cni int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Dynamics.Value(int(idx), int(cni), int(DynDeltaX)), Dynamics.Value(int(idx), int(cni), int(DynDeltaY)), Dynamics.Value(int(idx), int(cni), int(DynDeltaZ)))
+        <span class="cov8" title="1">return math32.Vec3(Dynamics.Value3D(int(idx), int(cni), int(DynDeltaX)), Dynamics.Value3D(int(idx), int(cni), int(DynDeltaY)), Dynamics.Value3D(int(idx), int(cni), int(DynDeltaZ)))
 </span>}
 
 func SetDynamicDelta(idx, cni int32, delta math32.Vector3) {
-        <span class="cov8" title="1">Dynamics.Set(delta.X, int(idx), int(cni), int(DynDeltaX))
-        Dynamics.Set(delta.Y, int(idx), int(cni), int(DynDeltaY))
-        Dynamics.Set(delta.Z, int(idx), int(cni), int(DynDeltaZ))
+        <span class="cov8" title="1">Dynamics.Set3D(delta.X, int(idx), int(cni), int(DynDeltaX))
+        Dynamics.Set3D(delta.Y, int(idx), int(cni), int(DynDeltaY))
+        Dynamics.Set3D(delta.Z, int(idx), int(cni), int(DynDeltaZ))
 </span>}
 
 func DynamicAngDelta(idx, cni int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Dynamics.Value(int(idx), int(cni), int(DynAngDeltaX)), Dynamics.Value(int(idx), int(cni), int(DynAngDeltaY)), Dynamics.Value(int(idx), int(cni), int(DynAngDeltaZ)))
+        <span class="cov8" title="1">return math32.Vec3(Dynamics.Value3D(int(idx), int(cni), int(DynAngDeltaX)), Dynamics.Value3D(int(idx), int(cni), int(DynAngDeltaY)), Dynamics.Value3D(int(idx), int(cni), int(DynAngDeltaZ)))
 </span>}
 
 func SetDynamicAngDelta(idx, cni int32, angDelta math32.Vector3) {
-        <span class="cov8" title="1">Dynamics.Set(angDelta.X, int(idx), int(cni), int(DynAngDeltaX))
-        Dynamics.Set(angDelta.Y, int(idx), int(cni), int(DynAngDeltaY))
-        Dynamics.Set(angDelta.Z, int(idx), int(cni), int(DynAngDeltaZ))
+        <span class="cov8" title="1">Dynamics.Set3D(angDelta.X, int(idx), int(cni), int(DynAngDeltaX))
+        Dynamics.Set3D(angDelta.Y, int(idx), int(cni), int(DynAngDeltaY))
+        Dynamics.Set3D(angDelta.Z, int(idx), int(cni), int(DynAngDeltaZ))
 </span>}
 
 //gosl:end
@@ -34978,13 +35048,13 @@ func SetDynamicAngDelta(idx, cni int32, angDelta math32.Vector3) {
 // SetMass sets the mass of given body object (only relevant for dynamics),
 // including a default inertia tensor based on solid shape of given size.
 func (ml *Model) SetMass(idx int32, shape Shapes, size math32.Vector3, mass float32) {
-        <span class="cov8" title="1">Bodies.Set(shape.Radius(size), int(idx), int(BodyRadius))
-        Bodies.Set(mass, int(idx), int(BodyMass))
+        <span class="cov8" title="1">Bodies.Set2D(shape.Radius(size), int(idx), int(BodyRadius))
+        Bodies.Set2D(mass, int(idx), int(BodyMass))
         invm := mass
         if mass &gt; 0 </span>{
                 <span class="cov8" title="1">invm = 1.0 / mass
 </span>        }
-        <span class="cov8" title="1">Bodies.Set(invm, int(idx), int(BodyInvMass))
+        <span class="cov8" title="1">Bodies.Set2D(invm, int(idx), int(BodyInvMass))
         inertia := shape.Inertia(size, mass)
         SetBodyInertia(idx, inertia)
         SetBodyInvInertia(idx, inertia.Inverse())</span>
@@ -34998,7 +35068,7 @@ func (ml *Model) TotalKineticEnergy() float32 {
         n := int32(Dynamics.DimSize(0))
         for di := range n </span>{
                 <span class="cov0" title="0">bi := DynamicBody(di)
-                mass := Bodies.Value(int(bi), int(BodyMass))
+                mass := Bodies.Value2D(int(bi), int(BodyMass))
                 inertia := BodyInertia(bi)
 </span>
                 <span class="cov0" title="0">v := DynamicVel(di, params.Next)
@@ -37490,15 +37560,15 @@ const (
 )
 
 func GetJointType(idx int32) JointTypes {
-        <span class="cov8" title="1">return JointTypes(math.Float32bits(Joints.Value(int(idx), int(JointType))))
+        <span class="cov8" title="1">return JointTypes(math.Float32bits(Joints.Value2D(int(idx), int(JointType))))
 </span>}
 
 func SetJointType(idx int32, typ JointTypes) {
-        <span class="cov8" title="1">Joints.Set(math.Float32frombits(uint32(typ)), int(idx), int(JointType))
+        <span class="cov8" title="1">Joints.Set2D(math.Float32frombits(uint32(typ)), int(idx), int(JointType))
 </span>}
 
 func GetJointEnabled(idx int32) bool {
-        <span class="cov8" title="1">je := math.Float32bits(Joints.Value(int(idx), int(JointEnabled)))
+        <span class="cov8" title="1">je := math.Float32bits(Joints.Value2D(int(idx), int(JointEnabled)))
         return je != 0
 </span>}
 
@@ -37507,11 +37577,11 @@ func SetJointEnabled(idx int32, enabled bool) {
         if enabled </span>{
                 <span class="cov8" title="1">je = 1
 </span>        }
-        <span class="cov8" title="1">Joints.Set(math.Float32frombits(je), int(idx), int(JointEnabled))</span>
+        <span class="cov8" title="1">Joints.Set2D(math.Float32frombits(je), int(idx), int(JointEnabled))</span>
 }
 
 func GetJointParentFixed(idx int32) bool {
-        <span class="cov8" title="1">je := math.Float32bits(Joints.Value(int(idx), int(JointParentFixed)))
+        <span class="cov8" title="1">je := math.Float32bits(Joints.Value2D(int(idx), int(JointParentFixed)))
         return je != 0
 </span>}
 
@@ -37520,11 +37590,11 @@ func SetJointParentFixed(idx int32, enabled bool) {
         if enabled </span>{
                 <span class="cov8" title="1">je = 1
 </span>        }
-        <span class="cov8" title="1">Joints.Set(math.Float32frombits(je), int(idx), int(JointParentFixed))</span>
+        <span class="cov8" title="1">Joints.Set2D(math.Float32frombits(je), int(idx), int(JointParentFixed))</span>
 }
 
 func GetJointNoLinearRotation(idx int32) bool {
-        <span class="cov8" title="1">je := math.Float32bits(Joints.Value(int(idx), int(JointNoLinearRotation)))
+        <span class="cov8" title="1">je := math.Float32bits(Joints.Value2D(int(idx), int(JointNoLinearRotation)))
         return je != 0
 </span>}
 
@@ -37533,149 +37603,149 @@ func SetJointNoLinearRotation(idx int32, enabled bool) {
         if enabled </span>{
                 <span class="cov8" title="1">je = 1
 </span>        }
-        <span class="cov8" title="1">Joints.Set(math.Float32frombits(je), int(idx), int(JointNoLinearRotation))</span>
+        <span class="cov8" title="1">Joints.Set2D(math.Float32frombits(je), int(idx), int(JointNoLinearRotation))</span>
 }
 
 func SetJointParent(idx, bodyIdx int32) {
-        <span class="cov8" title="1">Joints.Set(math.Float32frombits(uint32(bodyIdx)), int(idx), int(JointParent))
+        <span class="cov8" title="1">Joints.Set2D(math.Float32frombits(uint32(bodyIdx)), int(idx), int(JointParent))
 </span>}
 
 func JointParentIndex(idx int32) int32 {
-        <span class="cov8" title="1">return int32(math.Float32bits(Joints.Value(int(idx), int(JointParent))))
+        <span class="cov8" title="1">return int32(math.Float32bits(Joints.Value2D(int(idx), int(JointParent))))
 </span>}
 
 func SetJointChild(idx, bodyIdx int32) {
-        <span class="cov8" title="1">Joints.Set(math.Float32frombits(uint32(bodyIdx)), int(idx), int(JointChild))
+        <span class="cov8" title="1">Joints.Set2D(math.Float32frombits(uint32(bodyIdx)), int(idx), int(JointChild))
 </span>}
 
 func JointChildIndex(idx int32) int32 {
-        <span class="cov8" title="1">return int32(math.Float32bits(Joints.Value(int(idx), int(JointChild))))
+        <span class="cov8" title="1">return int32(math.Float32bits(Joints.Value2D(int(idx), int(JointChild))))
 </span>}
 
 func SetJointLinearDoFN(idx, dofN int32) {
-        <span class="cov8" title="1">Joints.Set(math.Float32frombits(uint32(dofN)), int(idx), int(JointLinearDoFN))
+        <span class="cov8" title="1">Joints.Set2D(math.Float32frombits(uint32(dofN)), int(idx), int(JointLinearDoFN))
 </span>}
 
 func GetJointLinearDoFN(idx int32) int32 {
-        <span class="cov8" title="1">return int32(math.Float32bits(Joints.Value(int(idx), int(JointLinearDoFN))))
+        <span class="cov8" title="1">return int32(math.Float32bits(Joints.Value2D(int(idx), int(JointLinearDoFN))))
 </span>}
 
 func SetJointAngularDoFN(idx, dofN int32) {
-        <span class="cov8" title="1">Joints.Set(math.Float32frombits(uint32(dofN)), int(idx), int(JointAngularDoFN))
+        <span class="cov8" title="1">Joints.Set2D(math.Float32frombits(uint32(dofN)), int(idx), int(JointAngularDoFN))
 </span>}
 
 func GetJointAngularDoFN(idx int32) int32 {
-        <span class="cov8" title="1">return int32(math.Float32bits(Joints.Value(int(idx), int(JointAngularDoFN))))
+        <span class="cov8" title="1">return int32(math.Float32bits(Joints.Value2D(int(idx), int(JointAngularDoFN))))
 </span>}
 
 func SetJointDoFIndex(idx, dof, dofIdx int32) {
-        <span class="cov8" title="1">Joints.Set(math.Float32frombits(uint32(dofIdx)), int(idx), int(int32(JointDoF1)+dof))
+        <span class="cov8" title="1">Joints.Set2D(math.Float32frombits(uint32(dofIdx)), int(idx), int(int32(JointDoF1)+dof))
 </span>}
 
 func JointDoFIndex(idx, dof int32) int32 {
-        <span class="cov8" title="1">return int32(math.Float32bits(Joints.Value(int(idx), int(int32(JointDoF1)+dof))))
+        <span class="cov8" title="1">return int32(math.Float32bits(Joints.Value2D(int(idx), int(int32(JointDoF1)+dof))))
 </span>}
 
 func JointPPos(idx int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Joints.Value(int(idx), int(JointPPosX)), Joints.Value(int(idx), int(JointPPosY)), Joints.Value(int(idx), int(JointPPosZ)))
+        <span class="cov8" title="1">return math32.Vec3(Joints.Value2D(int(idx), int(JointPPosX)), Joints.Value2D(int(idx), int(JointPPosY)), Joints.Value2D(int(idx), int(JointPPosZ)))
 </span>}
 
 func SetJointPPos(idx int32, pos math32.Vector3) {
-        <span class="cov8" title="1">Joints.Set(pos.X, int(idx), int(JointPPosX))
-        Joints.Set(pos.Y, int(idx), int(JointPPosY))
-        Joints.Set(pos.Z, int(idx), int(JointPPosZ))
+        <span class="cov8" title="1">Joints.Set2D(pos.X, int(idx), int(JointPPosX))
+        Joints.Set2D(pos.Y, int(idx), int(JointPPosY))
+        Joints.Set2D(pos.Z, int(idx), int(JointPPosZ))
 </span>}
 
 func JointPQuat(idx int32) math32.Quat {
-        <span class="cov8" title="1">return math32.NewQuat(Joints.Value(int(idx), int(JointPQuatX)), Joints.Value(int(idx), int(JointPQuatY)), Joints.Value(int(idx), int(JointPQuatZ)), Joints.Value(int(idx), int(JointPQuatW)))
+        <span class="cov8" title="1">return math32.NewQuat(Joints.Value2D(int(idx), int(JointPQuatX)), Joints.Value2D(int(idx), int(JointPQuatY)), Joints.Value2D(int(idx), int(JointPQuatZ)), Joints.Value2D(int(idx), int(JointPQuatW)))
 </span>}
 
 func SetJointPQuat(idx int32, rot math32.Quat) {
-        <span class="cov8" title="1">Joints.Set(rot.X, int(idx), int(JointPQuatX))
-        Joints.Set(rot.Y, int(idx), int(JointPQuatY))
-        Joints.Set(rot.Z, int(idx), int(JointPQuatZ))
-        Joints.Set(rot.W, int(idx), int(JointPQuatW))
+        <span class="cov8" title="1">Joints.Set2D(rot.X, int(idx), int(JointPQuatX))
+        Joints.Set2D(rot.Y, int(idx), int(JointPQuatY))
+        Joints.Set2D(rot.Z, int(idx), int(JointPQuatZ))
+        Joints.Set2D(rot.W, int(idx), int(JointPQuatW))
 </span>}
 
 func JointCPos(idx int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Joints.Value(int(idx), int(JointCPosX)), Joints.Value(int(idx), int(JointCPosY)), Joints.Value(int(idx), int(JointCPosZ)))
+        <span class="cov8" title="1">return math32.Vec3(Joints.Value2D(int(idx), int(JointCPosX)), Joints.Value2D(int(idx), int(JointCPosY)), Joints.Value2D(int(idx), int(JointCPosZ)))
 </span>}
 
 func SetJointCPos(idx int32, pos math32.Vector3) {
-        <span class="cov8" title="1">Joints.Set(pos.X, int(idx), int(JointCPosX))
-        Joints.Set(pos.Y, int(idx), int(JointCPosY))
-        Joints.Set(pos.Z, int(idx), int(JointCPosZ))
+        <span class="cov8" title="1">Joints.Set2D(pos.X, int(idx), int(JointCPosX))
+        Joints.Set2D(pos.Y, int(idx), int(JointCPosY))
+        Joints.Set2D(pos.Z, int(idx), int(JointCPosZ))
 </span>}
 
 func JointCQuat(idx int32) math32.Quat {
-        <span class="cov8" title="1">return math32.NewQuat(Joints.Value(int(idx), int(JointCQuatX)), Joints.Value(int(idx), int(JointCQuatY)), Joints.Value(int(idx), int(JointCQuatZ)), Joints.Value(int(idx), int(JointCQuatW)))
+        <span class="cov8" title="1">return math32.NewQuat(Joints.Value2D(int(idx), int(JointCQuatX)), Joints.Value2D(int(idx), int(JointCQuatY)), Joints.Value2D(int(idx), int(JointCQuatZ)), Joints.Value2D(int(idx), int(JointCQuatW)))
 </span>}
 
 func SetJointCQuat(idx int32, rot math32.Quat) {
-        <span class="cov8" title="1">Joints.Set(rot.X, int(idx), int(JointCQuatX))
-        Joints.Set(rot.Y, int(idx), int(JointCQuatY))
-        Joints.Set(rot.Z, int(idx), int(JointCQuatZ))
-        Joints.Set(rot.W, int(idx), int(JointCQuatW))
+        <span class="cov8" title="1">Joints.Set2D(rot.X, int(idx), int(JointCQuatX))
+        Joints.Set2D(rot.Y, int(idx), int(JointCQuatY))
+        Joints.Set2D(rot.Z, int(idx), int(JointCQuatZ))
+        Joints.Set2D(rot.W, int(idx), int(JointCQuatW))
 </span>}
 
 func JointPForce(idx int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Joints.Value(int(idx), int(JointPForceX)), Joints.Value(int(idx), int(JointPForceY)), Joints.Value(int(idx), int(JointPForceZ)))
+        <span class="cov8" title="1">return math32.Vec3(Joints.Value2D(int(idx), int(JointPForceX)), Joints.Value2D(int(idx), int(JointPForceY)), Joints.Value2D(int(idx), int(JointPForceZ)))
 </span>}
 
 func SetJointPForce(idx int32, f math32.Vector3) {
-        <span class="cov8" title="1">Joints.Set(f.X, int(idx), int(JointPForceX))
-        Joints.Set(f.Y, int(idx), int(JointPForceY))
-        Joints.Set(f.Z, int(idx), int(JointPForceZ))
+        <span class="cov8" title="1">Joints.Set2D(f.X, int(idx), int(JointPForceX))
+        Joints.Set2D(f.Y, int(idx), int(JointPForceY))
+        Joints.Set2D(f.Z, int(idx), int(JointPForceZ))
 </span>}
 
 func JointPTorque(idx int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Joints.Value(int(idx), int(JointPTorqueX)), Joints.Value(int(idx), int(JointPTorqueY)), Joints.Value(int(idx), int(JointPTorqueZ)))
+        <span class="cov8" title="1">return math32.Vec3(Joints.Value2D(int(idx), int(JointPTorqueX)), Joints.Value2D(int(idx), int(JointPTorqueY)), Joints.Value2D(int(idx), int(JointPTorqueZ)))
 </span>}
 
 func SetJointPTorque(idx int32, t math32.Vector3) {
-        <span class="cov8" title="1">Joints.Set(t.X, int(idx), int(JointPTorqueX))
-        Joints.Set(t.Y, int(idx), int(JointPTorqueY))
-        Joints.Set(t.Z, int(idx), int(JointPTorqueZ))
+        <span class="cov8" title="1">Joints.Set2D(t.X, int(idx), int(JointPTorqueX))
+        Joints.Set2D(t.Y, int(idx), int(JointPTorqueY))
+        Joints.Set2D(t.Z, int(idx), int(JointPTorqueZ))
 </span>}
 
 func JointCForce(idx int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Joints.Value(int(idx), int(JointCForceX)), Joints.Value(int(idx), int(JointCForceY)), Joints.Value(int(idx), int(JointCForceZ)))
+        <span class="cov8" title="1">return math32.Vec3(Joints.Value2D(int(idx), int(JointCForceX)), Joints.Value2D(int(idx), int(JointCForceY)), Joints.Value2D(int(idx), int(JointCForceZ)))
 </span>}
 
 func SetJointCForce(idx int32, f math32.Vector3) {
-        <span class="cov8" title="1">Joints.Set(f.X, int(idx), int(JointCForceX))
-        Joints.Set(f.Y, int(idx), int(JointCForceY))
-        Joints.Set(f.Z, int(idx), int(JointCForceZ))
+        <span class="cov8" title="1">Joints.Set2D(f.X, int(idx), int(JointCForceX))
+        Joints.Set2D(f.Y, int(idx), int(JointCForceY))
+        Joints.Set2D(f.Z, int(idx), int(JointCForceZ))
 </span>}
 
 func JointCTorque(idx int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Joints.Value(int(idx), int(JointCTorqueX)), Joints.Value(int(idx), int(JointCTorqueY)), Joints.Value(int(idx), int(JointCTorqueZ)))
+        <span class="cov8" title="1">return math32.Vec3(Joints.Value2D(int(idx), int(JointCTorqueX)), Joints.Value2D(int(idx), int(JointCTorqueY)), Joints.Value2D(int(idx), int(JointCTorqueZ)))
 </span>}
 
 func SetJointCTorque(idx int32, t math32.Vector3) {
-        <span class="cov8" title="1">Joints.Set(t.X, int(idx), int(JointCTorqueX))
-        Joints.Set(t.Y, int(idx), int(JointCTorqueY))
-        Joints.Set(t.Z, int(idx), int(JointCTorqueZ))
+        <span class="cov8" title="1">Joints.Set2D(t.X, int(idx), int(JointCTorqueX))
+        Joints.Set2D(t.Y, int(idx), int(JointCTorqueY))
+        Joints.Set2D(t.Z, int(idx), int(JointCTorqueZ))
 </span>}
 
 func JointLinLambda(idx int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Joints.Value(int(idx), int(JointLinLambdaX)), Joints.Value(int(idx), int(JointLinLambdaY)), Joints.Value(int(idx), int(JointLinLambdaZ)))
+        <span class="cov8" title="1">return math32.Vec3(Joints.Value2D(int(idx), int(JointLinLambdaX)), Joints.Value2D(int(idx), int(JointLinLambdaY)), Joints.Value2D(int(idx), int(JointLinLambdaZ)))
 </span>}
 
 func SetJointLinLambda(idx int32, t math32.Vector3) {
-        <span class="cov8" title="1">Joints.Set(t.X, int(idx), int(JointLinLambdaX))
-        Joints.Set(t.Y, int(idx), int(JointLinLambdaY))
-        Joints.Set(t.Z, int(idx), int(JointLinLambdaZ))
+        <span class="cov8" title="1">Joints.Set2D(t.X, int(idx), int(JointLinLambdaX))
+        Joints.Set2D(t.Y, int(idx), int(JointLinLambdaY))
+        Joints.Set2D(t.Z, int(idx), int(JointLinLambdaZ))
 </span>}
 
 func JointAngLambda(idx int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(Joints.Value(int(idx), int(JointAngLambdaX)), Joints.Value(int(idx), int(JointAngLambdaY)), Joints.Value(int(idx), int(JointAngLambdaZ)))
+        <span class="cov8" title="1">return math32.Vec3(Joints.Value2D(int(idx), int(JointAngLambdaX)), Joints.Value2D(int(idx), int(JointAngLambdaY)), Joints.Value2D(int(idx), int(JointAngLambdaZ)))
 </span>}
 
 func SetJointAngLambda(idx int32, t math32.Vector3) {
-        <span class="cov8" title="1">Joints.Set(t.X, int(idx), int(JointAngLambdaX))
-        Joints.Set(t.Y, int(idx), int(JointAngLambdaY))
-        Joints.Set(t.Z, int(idx), int(JointAngLambdaZ))
+        <span class="cov8" title="1">Joints.Set2D(t.X, int(idx), int(JointAngLambdaX))
+        Joints.Set2D(t.Y, int(idx), int(JointAngLambdaY))
+        Joints.Set2D(t.Z, int(idx), int(JointAngLambdaZ))
 </span>}
 
 // JointDoFVars are joint DoF state variables stored in tensor.Float32,
@@ -37694,13 +37764,13 @@ const (
 )
 
 func JointAxisDoF(didx int32) math32.Vector3 {
-        <span class="cov8" title="1">return math32.Vec3(JointDoFs.Value(int(didx), int(JointAxisX)), JointDoFs.Value(int(didx), int(JointAxisY)), JointDoFs.Value(int(didx), int(JointAxisZ)))
+        <span class="cov8" title="1">return math32.Vec3(JointDoFs.Value2D(int(didx), int(JointAxisX)), JointDoFs.Value2D(int(didx), int(JointAxisY)), JointDoFs.Value2D(int(didx), int(JointAxisZ)))
 </span>}
 
 func SetJointAxisDoF(didx int32, axis math32.Vector3) {
-        <span class="cov8" title="1">JointDoFs.Set(axis.X, int(didx), int(JointAxisX))
-        JointDoFs.Set(axis.Y, int(didx), int(JointAxisY))
-        JointDoFs.Set(axis.Z, int(didx), int(JointAxisZ))
+        <span class="cov8" title="1">JointDoFs.Set2D(axis.X, int(didx), int(JointAxisX))
+        JointDoFs.Set2D(axis.Y, int(didx), int(JointAxisY))
+        JointDoFs.Set2D(axis.Z, int(didx), int(JointAxisZ))
 </span>}
 
 func JointAxis(idx, dof int32) math32.Vector3 {
@@ -37712,11 +37782,11 @@ func SetJointAxis(idx, dof int32, axis math32.Vector3) {
 </span>}
 
 func JointDoF(idx, dof int32, vr JointDoFVars) float32 {
-        <span class="cov8" title="1">return JointDoFs.Value(int(JointDoFIndex(idx, dof)), int(vr))
+        <span class="cov8" title="1">return JointDoFs.Value2D(int(JointDoFIndex(idx, dof)), int(vr))
 </span>}
 
 func SetJointDoF(idx, dof int32, vr JointDoFVars, value float32) {
-        <span class="cov0" title="0">JointDoFs.Set(value, int(JointDoFIndex(idx, dof)), int(vr))
+        <span class="cov0" title="0">JointDoFs.Set2D(value, int(JointDoFIndex(idx, dof)), int(vr))
 </span>}
 
 //gosl:end
@@ -37728,9 +37798,9 @@ func (ml *Model) JointDefaults(idx int32) {
 </span>}
 
 func (ml *Model) JointDoFDefaults(didx int32) {
-        <span class="cov8" title="1">JointDoFs.Set(-JointLimitUnlimited, int(didx), int(JointLimitLower))
-        JointDoFs.Set(JointLimitUnlimited, int(didx), int(JointLimitUpper))
-        JointControls.Set(1, int(didx), int(JointTargetDamp))
+        <span class="cov8" title="1">JointDoFs.Set2D(-JointLimitUnlimited, int(didx), int(JointLimitLower))
+        JointDoFs.Set2D(JointLimitUnlimited, int(didx), int(JointLimitUpper))
+        JointControls.Set2D(1, int(didx), int(JointTargetDamp))
 </span>}
 
 // NewJointFixed adds a new Fixed joint
@@ -37875,9 +37945,9 @@ func (ml *Model) newJoint(joint JointTypes, parent, child int32, ppos, cpos math
                 <span class="cov8" title="1">params.MaxObjectJoints = int32(ml.CurrentObjectJoint + 1)
                 ml.Objects.SetShapeSizes(ml.CurrentObject+1, int(params.MaxObjectJoints+1))
 </span>        }
-        <span class="cov8" title="1">ml.Objects.Set(idx, int(ml.CurrentObject), int(1+ml.CurrentObjectJoint))
+        <span class="cov8" title="1">ml.Objects.Set2D(idx, int(ml.CurrentObject), int(1+ml.CurrentObjectJoint))
         ml.CurrentObjectJoint++
-        ml.Objects.Set(int32(ml.CurrentObjectJoint), int(ml.CurrentObject), int(0))
+        ml.Objects.Set2D(int32(ml.CurrentObjectJoint), int(ml.CurrentObject), int(0))
         return idx</span>
 }
 
@@ -39578,7 +39648,7 @@ func NewGeomData(bi, cni int32, shp Shapes) GeomData {
         gd.BodyIdx = bi
         gd.Shape = shp
         gd.Size = BodyHSize(bi)
-        gd.Thick = Bodies.Value(int(bi), int(BodyThick))
+        gd.Thick = Bodies.Value2D(int(bi), int(BodyThick))
         gd.MinSize = min(gd.Size.X, gd.Size.Y)
         gd.MinSize = min(gd.MinSize, gd.Size.Z)
         gd.WbR = BodyDynamicPos(bi, cni)
@@ -40564,14 +40634,14 @@ func StepInit(i uint32) { //gosl:kernel read-write:Params
                 params.Next = 1
 </span>        }
         <span class="cov8" title="1">for j := range params.JointDoFsN </span>{
-                <span class="cov8" title="1">tpos := JointControls.Value(int(j), int(JointTargetPos))
-                tcur := JointControls.Value(int(j), int(JointTargetPosCur))
+                <span class="cov8" title="1">tpos := JointControls.Value2D(int(j), int(JointTargetPos))
+                tcur := JointControls.Value2D(int(j), int(JointTargetPosCur))
                 if math32.Abs(tpos-tcur) &lt; params.ControlDtThr </span>{
                         <span class="cov8" title="1">tcur = tpos
 </span>                } else {
                         <span class="cov8" title="1">tcur += params.ControlDt * (tpos - tcur)
 </span>                }
-                <span class="cov8" title="1">JointControls.Set(tcur, int(j), int(JointTargetPosCur))</span>
+                <span class="cov8" title="1">JointControls.Set2D(tcur, int(j), int(JointTargetPosCur))</span>
         }
 }
 
@@ -40715,17 +40785,17 @@ func InitDynamics(i uint32) { //gosl:kernel
 </span>        }
         <span class="cov8" title="1">for cni := range 2 </span>{
                 <span class="cov8" title="1">bi := DynamicBody(ii)
-                Dynamics.Set(Bodies.Value(int(bi), int(BodyPosX)), int(ii), int(cni), int(DynPosX))
-                Dynamics.Set(Bodies.Value(int(bi), int(BodyPosY)), int(ii), int(cni), int(DynPosY))
-                Dynamics.Set(Bodies.Value(int(bi), int(BodyPosZ)), int(ii), int(cni), int(DynPosZ))
+                Dynamics.Set3D(Bodies.Value2D(int(bi), int(BodyPosX)), int(ii), int(cni), int(DynPosX))
+                Dynamics.Set3D(Bodies.Value2D(int(bi), int(BodyPosY)), int(ii), int(cni), int(DynPosY))
+                Dynamics.Set3D(Bodies.Value2D(int(bi), int(BodyPosZ)), int(ii), int(cni), int(DynPosZ))
 </span>
-                <span class="cov8" title="1">Dynamics.Set(Bodies.Value(int(bi), int(BodyQuatX)), int(ii), int(cni), int(DynQuatX))
-                Dynamics.Set(Bodies.Value(int(bi), int(BodyQuatY)), int(ii), int(cni), int(DynQuatY))
-                Dynamics.Set(Bodies.Value(int(bi), int(BodyQuatZ)), int(ii), int(cni), int(DynQuatZ))
-                Dynamics.Set(Bodies.Value(int(bi), int(BodyQuatW)), int(ii), int(cni), int(DynQuatW))
+                <span class="cov8" title="1">Dynamics.Set3D(Bodies.Value2D(int(bi), int(BodyQuatX)), int(ii), int(cni), int(DynQuatX))
+                Dynamics.Set3D(Bodies.Value2D(int(bi), int(BodyQuatY)), int(ii), int(cni), int(DynQuatY))
+                Dynamics.Set3D(Bodies.Value2D(int(bi), int(BodyQuatZ)), int(ii), int(cni), int(DynQuatZ))
+                Dynamics.Set3D(Bodies.Value2D(int(bi), int(BodyQuatW)), int(ii), int(cni), int(DynQuatW))
 </span>
                 <span class="cov8" title="1">for v := DynVelX; v &lt; DynamicVarsN; v++ </span>{
-                        <span class="cov8" title="1">Dynamics.Set(0.0, int(ii), int(cni), int(v))
+                        <span class="cov8" title="1">Dynamics.Set3D(0.0, int(ii), int(cni), int(v))
 </span>                }
         }
 }
@@ -40738,7 +40808,7 @@ func DynamicsCurToNext(i uint32) { //gosl:kernel
                 <span class="cov0" title="0">return
 </span>        }
         <span class="cov0" title="0">for di := DynBody; di &lt; DynamicVarsN; di++ </span>{
-                <span class="cov0" title="0">Dynamics.Set(Dynamics.Value(int(ii), int(params.Cur), int(di)), int(ii), int(params.Next), int(di))
+                <span class="cov0" title="0">Dynamics.Set3D(Dynamics.Value3D(int(ii), int(params.Cur), int(di)), int(ii), int(params.Next), int(di))
 </span>        }
 }
 
@@ -40749,20 +40819,20 @@ func ForcesFromJoints(i uint32) { //gosl:kernel
         if di &gt;= params.DynamicsN </span>{
                 <span class="cov0" title="0">return
 </span>        }
-        <span class="cov8" title="1">np := BodyJoints.Value(int(di), int(0), int(0))
-        nc := BodyJoints.Value(int(di), int(1), int(0))
+        <span class="cov8" title="1">np := BodyJoints.Value3D(int(di), int(0), int(0))
+        nc := BodyJoints.Value3D(int(di), int(1), int(0))
 </span>
         <span class="cov8" title="1">tf := math32.Vec3(0, 0, 0)
         tt := math32.Vec3(0, 0, 0)
         for i := int32(1); i &lt;= np; i++ </span>{
-                <span class="cov8" title="1">ji := BodyJoints.Value(int(di), int(0), int(i))
+                <span class="cov8" title="1">ji := BodyJoints.Value3D(int(di), int(0), int(i))
                 f := JointPForce(ji)
                 tf = tf.Add(f)
                 t := JointPTorque(ji)
                 tt = tt.Add(t)
 </span>        }
         <span class="cov8" title="1">for i := int32(1); i &lt;= nc; i++ </span>{
-                <span class="cov8" title="1">ji := BodyJoints.Value(int(di), int(1), int(i))
+                <span class="cov8" title="1">ji := BodyJoints.Value3D(int(di), int(1), int(i))
                 f := JointCForce(ji)
                 tf = tf.Add(f)
                 t := JointCTorque(ji)
@@ -40783,7 +40853,7 @@ func StepIntegrateBodies(i uint32) { //gosl:kernel
 </span>        }
         <span class="cov8" title="1">bi := DynamicBody(di)
 </span>
-        <span class="cov8" title="1">invMass := Bodies.Value(int(bi), int(BodyInvMass))
+        <span class="cov8" title="1">invMass := Bodies.Value2D(int(bi), int(BodyInvMass))
         inertia := BodyInertia(bi)
         invInertia := BodyInvInertia(bi)
         grav := params.Gravity.V()
@@ -40845,7 +40915,7 @@ func StepIntegrateBodies(i uint32) { //gosl:kernel
 func StepBodyDeltas(di, bi int32, contacts bool, cWt float32, linDel, angDel math32.Vector3) {
         <span class="cov8" title="1">params := GetParams(0)
 </span>
-        <span class="cov8" title="1">invMass := Bodies.Value(int(bi), int(BodyInvMass))
+        <span class="cov8" title="1">invMass := Bodies.Value2D(int(bi), int(BodyInvMass))
         inertia := BodyInertia(bi)
         invInertia := BodyInvInertia(bi)
 </span>
@@ -41091,9 +41161,9 @@ func StepSolveJoints(i uint32) { //gosl:kernel
         if oi &gt;= params.ObjectsN </span>{
                 <span class="cov0" title="0">return
 </span>        }
-        <span class="cov8" title="1">n := Objects.Value(int(oi), int(0))
+        <span class="cov8" title="1">n := Objects.Value2D(int(oi), int(0))
         for i := int32(1); i &lt; n+1; i++ </span>{
-                <span class="cov8" title="1">ji := Objects.Value(int(oi), int(i))
+                <span class="cov8" title="1">ji := Objects.Value2D(int(oi), int(i))
                 jt := GetJointType(ji)
                 if jt == Free || !GetJointEnabled(ji) </span>{
                         <span class="cov0" title="0">continue</span>
@@ -41140,7 +41210,7 @@ func StepSolveJoint(ji int32) {
                 posePQ = DynamicQuat(jPi, params.Next)
                 slmath.MulSpatialTransforms(posePR, posePQ, jPR, jPQ, &amp;xwPR, &amp;xwPQ)
                 comP = BodyCom(jPbi)
-                mInvP = Bodies.Value(int(jPbi), int(BodyInvMass))
+                mInvP = Bodies.Value2D(int(jPbi), int(BodyInvMass))
                 iInvP = BodyInvInertia(jPbi)
                 vP = DynamicDelta(jPi, params.Next)
                 wP = DynamicAngDelta(jPi, params.Next)
@@ -41158,7 +41228,7 @@ func StepSolveJoint(ji int32) {
         xwCQ := jCQ
         slmath.MulSpatialTransforms(poseCR, poseCQ, jCR, jCQ, &amp;xwCR, &amp;xwCQ)
         comC := BodyCom(jCbi)
-        mInvC := Bodies.Value(int(jCbi), int(BodyInvMass))
+        mInvC := Bodies.Value2D(int(jCbi), int(BodyInvMass))
         iInvC := BodyInvInertia(jCbi)
         vC := DynamicDelta(jCi, params.Next)
         wC := DynamicAngDelta(jCi, params.Next)
@@ -54451,6 +54521,72 @@ func (tsr *Base[T]) Value1D(i int) T { <span class="cov0" title="0">return tsr.V
 
 func (tsr *Base[T]) Set1D(val T, i int) { <span class="cov0" title="0">tsr.Values[i] = val }</span>
 
+// Value2D to Value5D, ValuePtr2D to ValuePtr5D and Set2D to Set5D are the
+// fixed-arity versions of Value, ValuePtr and Set for 2 to 5 indexes, which
+// avoid the variadic index slice and loop. Goal translates n-dimensional
+// index expressions in Go code (x[i, j]) into them, which is much faster,
+// especially in JS.
+
+// Value2D returns the value at the given 2 indexes.
+func (tsr *Base[T]) Value2D(i, j int) T {
+        <span class="cov0" title="0">return tsr.Values[tsr.shape.Index2To1D(i, j)]
+</span>}
+
+// Value3D returns the value at the given 3 indexes.
+func (tsr *Base[T]) Value3D(i, j, k int) T {
+        <span class="cov0" title="0">return tsr.Values[tsr.shape.Index3To1D(i, j, k)]
+</span>}
+
+// Value4D returns the value at the given 4 indexes.
+func (tsr *Base[T]) Value4D(i, j, k, l int) T {
+        <span class="cov0" title="0">return tsr.Values[tsr.shape.Index4To1D(i, j, k, l)]
+</span>}
+
+// Value5D returns the value at the given 5 indexes.
+func (tsr *Base[T]) Value5D(i, j, k, l, m int) T {
+        <span class="cov0" title="0">return tsr.Values[tsr.shape.Index5To1D(i, j, k, l, m)]
+</span>}
+
+// ValuePtr2D returns a pointer to the value at the given 2 indexes.
+func (tsr *Base[T]) ValuePtr2D(i, j int) *T {
+        <span class="cov0" title="0">return &amp;tsr.Values[tsr.shape.Index2To1D(i, j)]
+</span>}
+
+// ValuePtr3D returns a pointer to the value at the given 3 indexes.
+func (tsr *Base[T]) ValuePtr3D(i, j, k int) *T {
+        <span class="cov0" title="0">return &amp;tsr.Values[tsr.shape.Index3To1D(i, j, k)]
+</span>}
+
+// ValuePtr4D returns a pointer to the value at the given 4 indexes.
+func (tsr *Base[T]) ValuePtr4D(i, j, k, l int) *T {
+        <span class="cov0" title="0">return &amp;tsr.Values[tsr.shape.Index4To1D(i, j, k, l)]
+</span>}
+
+// ValuePtr5D returns a pointer to the value at the given 5 indexes.
+func (tsr *Base[T]) ValuePtr5D(i, j, k, l, m int) *T {
+        <span class="cov0" title="0">return &amp;tsr.Values[tsr.shape.Index5To1D(i, j, k, l, m)]
+</span>}
+
+// Set2D sets the value at the given 2 indexes.
+func (tsr *Base[T]) Set2D(val T, i, j int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index2To1D(i, j)] = val
+</span>}
+
+// Set3D sets the value at the given 3 indexes.
+func (tsr *Base[T]) Set3D(val T, i, j, k int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index3To1D(i, j, k)] = val
+</span>}
+
+// Set4D sets the value at the given 4 indexes.
+func (tsr *Base[T]) Set4D(val T, i, j, k, l int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index4To1D(i, j, k, l)] = val
+</span>}
+
+// Set5D sets the value at the given 5 indexes.
+func (tsr *Base[T]) Set5D(val T, i, j, k, l, m int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index5To1D(i, j, k, l, m)] = val
+</span>}
+
 // SetNumRows sets the number of rows (outermost dimension) in a RowMajor organized tensor.
 // It is safe to set this to 0. For incrementally growing tensors (e.g., a log)
 // it is best to first set the anticipated full size, which allocates the
@@ -57000,6 +57136,89 @@ func (tsr *Number[T]) SetDiv(val T, i ...int) {
         <span class="cov0" title="0">tsr.Values[tsr.shape.IndexTo1D(i...)] /= val
 </span>}
 
+// SetAdd2D to SetDiv5D are the fixed-arity versions of SetAdd, SetSub, SetMul
+// and SetDiv for 2 to 5 indexes (see [Base.Value2D]).
+
+// SetAdd2D adds val to the value at the given 2 indexes.
+func (tsr *Number[T]) SetAdd2D(val T, i, j int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index2To1D(i, j)] += val
+</span>}
+
+// SetAdd3D adds val to the value at the given 3 indexes.
+func (tsr *Number[T]) SetAdd3D(val T, i, j, k int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index3To1D(i, j, k)] += val
+</span>}
+
+// SetAdd4D adds val to the value at the given 4 indexes.
+func (tsr *Number[T]) SetAdd4D(val T, i, j, k, l int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index4To1D(i, j, k, l)] += val
+</span>}
+
+// SetAdd5D adds val to the value at the given 5 indexes.
+func (tsr *Number[T]) SetAdd5D(val T, i, j, k, l, m int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index5To1D(i, j, k, l, m)] += val
+</span>}
+
+// SetSub2D subtracts val from the value at the given 2 indexes.
+func (tsr *Number[T]) SetSub2D(val T, i, j int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index2To1D(i, j)] -= val
+</span>}
+
+// SetSub3D subtracts val from the value at the given 3 indexes.
+func (tsr *Number[T]) SetSub3D(val T, i, j, k int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index3To1D(i, j, k)] -= val
+</span>}
+
+// SetSub4D subtracts val from the value at the given 4 indexes.
+func (tsr *Number[T]) SetSub4D(val T, i, j, k, l int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index4To1D(i, j, k, l)] -= val
+</span>}
+
+// SetSub5D subtracts val from the value at the given 5 indexes.
+func (tsr *Number[T]) SetSub5D(val T, i, j, k, l, m int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index5To1D(i, j, k, l, m)] -= val
+</span>}
+
+// SetMul2D multiplies by val the value at the given 2 indexes.
+func (tsr *Number[T]) SetMul2D(val T, i, j int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index2To1D(i, j)] *= val
+</span>}
+
+// SetMul3D multiplies by val the value at the given 3 indexes.
+func (tsr *Number[T]) SetMul3D(val T, i, j, k int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index3To1D(i, j, k)] *= val
+</span>}
+
+// SetMul4D multiplies by val the value at the given 4 indexes.
+func (tsr *Number[T]) SetMul4D(val T, i, j, k, l int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index4To1D(i, j, k, l)] *= val
+</span>}
+
+// SetMul5D multiplies by val the value at the given 5 indexes.
+func (tsr *Number[T]) SetMul5D(val T, i, j, k, l, m int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index5To1D(i, j, k, l, m)] *= val
+</span>}
+
+// SetDiv2D divides by val the value at the given 2 indexes.
+func (tsr *Number[T]) SetDiv2D(val T, i, j int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index2To1D(i, j)] /= val
+</span>}
+
+// SetDiv3D divides by val the value at the given 3 indexes.
+func (tsr *Number[T]) SetDiv3D(val T, i, j, k int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index3To1D(i, j, k)] /= val
+</span>}
+
+// SetDiv4D divides by val the value at the given 4 indexes.
+func (tsr *Number[T]) SetDiv4D(val T, i, j, k, l int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index4To1D(i, j, k, l)] /= val
+</span>}
+
+// SetDiv5D divides by val the value at the given 5 indexes.
+func (tsr *Number[T]) SetDiv5D(val T, i, j, k, l, m int) {
+        <span class="cov0" title="0">tsr.Values[tsr.shape.Index5To1D(i, j, k, l, m)] /= val
+</span>}
+
 ///////  Strings
 
 func (tsr *Number[T]) SetString(val string, i ...int) {
@@ -58463,12 +58682,47 @@ func (sh *Shape) RowCellSize() (rows, cells int) {
 // No checking is done on the length or size of the index values relative
 // to the shape of the tensor.
 func (sh *Shape) IndexTo1D(index ...int) int {
-        <span class="cov8" title="1">oned := 0
+        // strides is a local so that goscript indexes it directly in the loop,
+        // which makes this about twice as fast in JS (natively it is the same).
+        <span class="cov8" title="1">strides := sh.Strides
+        oned := 0
         for i, v := range index </span>{
-                <span class="cov8" title="1">oned += v * sh.Strides[i]
+                <span class="cov8" title="1">oned += v * strides[i]
 </span>        }
         <span class="cov8" title="1">return oned</span>
 }
+
+// Index2To1D returns the flat 1D index from given 2-dimensional indicies.
+// No checking is done on the length or size of the index values relative
+// to the shape of the tensor.
+func (sh *Shape) Index2To1D(i, j int) int {
+        <span class="cov0" title="0">strides := sh.Strides
+        return i*strides[0] + j*strides[1]
+</span>}
+
+// Index3To1D returns the flat 1D index from given 3-dimensional indicies.
+// No checking is done on the length or size of the index values relative
+// to the shape of the tensor.
+func (sh *Shape) Index3To1D(i, j, k int) int {
+        <span class="cov0" title="0">strides := sh.Strides
+        return i*strides[0] + j*strides[1] + k*strides[2]
+</span>}
+
+// Index4To1D returns the flat 1D index from given 4-dimensional indicies.
+// No checking is done on the length or size of the index values relative
+// to the shape of the tensor.
+func (sh *Shape) Index4To1D(i, j, k, l int) int {
+        <span class="cov0" title="0">strides := sh.Strides
+        return i*strides[0] + j*strides[1] + k*strides[2] + l*strides[3]
+</span>}
+
+// Index5To1D returns the flat 1D index from given 4-dimensional indicies.
+// No checking is done on the length or size of the index values relative
+// to the shape of the tensor.
+func (sh *Shape) Index5To1D(i, j, k, l, m int) int {
+        <span class="cov0" title="0">strides := sh.Strides
+        return i*strides[0] + j*strides[1] + k*strides[2] + l*strides[3] + m*strides[4]
+</span>}
 
 // IndexFrom1D returns the n-dimensional index from a "flat" 1D array index.
 func (sh *Shape) IndexFrom1D(oned int) []int {
