@@ -185,7 +185,7 @@
 				
 				<option value="file64">cogentcore.org/lab/goal/transpile/errors.go (0.0%)</option>
 				
-				<option value="file65">cogentcore.org/lab/goal/transpile/execwords.go (94.4%)</option>
+				<option value="file65">cogentcore.org/lab/goal/transpile/execwords.go (94.5%)</option>
 				
 				<option value="file66">cogentcore.org/lab/goal/transpile/math.go (76.2%)</option>
 				
@@ -13185,7 +13185,13 @@ func ExecWords(ln string) ([]string, error) {
 
         <span class="cov8" title="1">for i, r := range ln </span>{
                 <span class="cov8" title="1">quote := dQuote || bQuote || sQuote
-                if !quote &amp;&amp; (r == '"' || r == '`' || r == '\'' &amp;&amp; brace == 0) </span>{
+</span>                // A // that starts a word outside of quotes and Go code starts a
+                // comment, which has no words: an apostrophe in it, as in
+                // // don't, is not a quote.
+                <span class="cov8" title="1">if !quote &amp;&amp; !esc &amp;&amp; brace == 0 &amp;&amp; word == "" &amp;&amp; strings.HasPrefix(ln[i:], "//") </span>{
+                        <span class="cov8" title="1">break</span>
+                }
+                <span class="cov8" title="1">if !quote &amp;&amp; (r == '"' || r == '`' || r == '\'' &amp;&amp; brace == 0) </span>{
                         <span class="cov8" title="1">quoteStart = base + i
 </span>                }
                 <span class="cov8" title="1">if r == '[' &amp;&amp; brack == 0 </span>{
