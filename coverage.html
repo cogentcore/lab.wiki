@@ -163,7 +163,7 @@
 				
 				<option value="file53">cogentcore.org/lab/goal/cmd/goal/goal.go (0.0%)</option>
 				
-				<option value="file54">cogentcore.org/lab/goal/complete.go (92.1%)</option>
+				<option value="file54">cogentcore.org/lab/goal/complete.go (92.3%)</option>
 				
 				<option value="file55">cogentcore.org/lab/goal/exec.go (22.2%)</option>
 				
@@ -175,7 +175,7 @@
 				
 				<option value="file59">cogentcore.org/lab/goal/interpreter/imports.go (100.0%)</option>
 				
-				<option value="file60">cogentcore.org/lab/goal/interpreter/interpreter.go (35.6%)</option>
+				<option value="file60">cogentcore.org/lab/goal/interpreter/interpreter.go (32.6%)</option>
 				
 				<option value="file61">cogentcore.org/lab/goal/interpreter/logerrors.go (85.7%)</option>
 				
@@ -191,7 +191,7 @@
 				
 				<option value="file67">cogentcore.org/lab/goal/transpile/errors.go (0.0%)</option>
 				
-				<option value="file68">cogentcore.org/lab/goal/transpile/execwords.go (94.5%)</option>
+				<option value="file68">cogentcore.org/lab/goal/transpile/execwords.go (94.8%)</option>
 				
 				<option value="file69">cogentcore.org/lab/goal/transpile/math.go (76.2%)</option>
 				
@@ -11581,7 +11581,8 @@ func lastShellWord(line string) shellWord {
         words := 0          // number of words before this one in the command
         rs := []rune(line)
         for i, r := range rs </span>{
-                <span class="cov8" title="1">switch </span>{
+                <span class="cov8" title="1">sep := r == '/'
+                switch </span>{
                 case esc:
                         <span class="cov8" title="1">value = append(value, r)
                         esc = false</span>
@@ -11591,6 +11592,9 @@ func lastShellWord(line string) shellWord {
 </span>                        } else {
                                 <span class="cov8" title="1">value = append(value, r)
 </span>                        }
+                case r == '\\' &amp;&amp; w.quote == 0 &amp;&amp; !transpile.Escapes(nextRune(rs[i+1:])):
+                        <span class="cov8" title="1">value = append(value, r) // the path separator on Windows
+                        sep = true</span>
                 case r == '\\':
                         <span class="cov8" title="1">esc = true</span>
                 case w.quote == '"':
@@ -11623,7 +11627,7 @@ func lastShellWord(line string) shellWord {
                 default:
                         <span class="cov8" title="1">value = append(value, r)</span>
                 }
-                <span class="cov8" title="1">if r == '/' || (r == ':' &amp;&amp; isHostName(string(value[:len(value)-1]))) </span>{ // @name:path
+                <span class="cov8" title="1">if sep || (r == ':' &amp;&amp; isHostName(string(value[:len(value)-1]))) </span>{ // @name:path
                         <span class="cov8" title="1">base = i + 1
 </span>                }
         }
@@ -11631,6 +11635,14 @@ func lastShellWord(line string) shellWord {
         w.first = words == 0
         w.baseLen = len(rs) - base
         return w</span>
+}
+
+// nextRune returns the first rune of rs, or 0 if it is empty.
+func nextRune(rs []rune) rune {
+        <span class="cov8" title="1">if len(rs) == 0 </span>{
+                <span class="cov8" title="1">return 0
+</span>        }
+        <span class="cov8" title="1">return rs[0]</span>
 }
 
 // isHostName returns whether the given word is the name of an ssh host,
@@ -11644,6 +11656,8 @@ func isHostName(word string) bool {
 // transpile.ExecWords): outside of quotes, spaces and the other chars that
 // the shell gives a meaning are escaped with a backslash; inside " quotes,
 // which are Go strings, " and \ are; inside ' quotes, nothing is.
+// With [transpile.BackslashLiteral] (Windows), a backslash is not
+// escaped outside of quotes, as it is the path separator.
 func escapeShell(s string, quote rune) string {
         <span class="cov8" title="1">var b strings.Builder
         for _, r := range s </span>{
@@ -11654,7 +11668,7 @@ func escapeShell(s string, quote rune) string {
                                 <span class="cov8" title="1">b.WriteRune('\\')
 </span>                        }
                 default:
-                        <span class="cov8" title="1">if unicode.IsSpace(r) || strings.ContainsRune("\\\"'`{}[]|&amp;;&lt;&gt;$*?#()", r) </span>{
+                        <span class="cov8" title="1">if unicode.IsSpace(r) || (strings.ContainsRune(transpile.ShellSpecial, r) &amp;&amp; !(r == '\\' &amp;&amp; transpile.BackslashLiteral)) </span>{
                                 <span class="cov8" title="1">b.WriteRune('\\')
 </span>                        }
                 }
@@ -11723,7 +11737,7 @@ func (gl *Goal) completions(line string) (w shellWord, comps []shellCompletion) 
                 <span class="cov8" title="1">e := end
                 if isDir </span>{
                         <span class="cov8" title="1">e = "/"
-                        if cl == nil </span>{
+                        if cl == nil &amp;&amp; w.quote != '"' </span>{ // where \ is an escape
                                 <span class="cov8" title="1">e = string(filepath.Separator)
 </span>                        }
                 }
@@ -11778,7 +11792,8 @@ type dirEntry struct {
 }
 
 // localDirEntries returns the files in the given local directory, relative
-// to the current directory, with symbolic links to directories as such.
+// to the current directory, with symbolic links to directories as such,
+// and junctions on Windows, which are irregular files.
 func (gl *Goal) localDirEntries(dir string) []dirEntry {
         <span class="cov8" title="1">if dir == "" </span>{
                 <span class="cov8" title="1">dir = "."
@@ -11793,7 +11808,7 @@ func (gl *Goal) localDirEntries(dir string) []dirEntry {
         des := make([]dirEntry, len(entries))
         for i, entry := range entries </span>{
                 <span class="cov8" title="1">isDir := entry.IsDir()
-                if !isDir &amp;&amp; entry.Type()&amp;os.ModeSymlink != 0 </span>{
+                if !isDir &amp;&amp; entry.Type()&amp;(os.ModeSymlink|os.ModeIrregular) != 0 </span>{
                         <span class="cov0" title="0">if fi, err := os.Stat(filepath.Join(dir, entry.Name())); err == nil </span>{
                                 <span class="cov0" title="0">isDir = fi.IsDir()
 </span>                        }
@@ -13286,6 +13301,7 @@ func (in *Interpreter) goalrunValues() map[string]map[string]reflect.Value {
 package interpreter
 
 import (
+        "bufio"
         "context"
         "io"
         "log"
@@ -13312,6 +13328,7 @@ import (
         "github.com/cogentcore/mvm/stdlib"
         _ "github.com/cogentcore/mvm/stdlib/core" // the core standard library
         "github.com/cogentcore/readline"
+        "github.com/mattn/go-isatty"
         "golang.org/x/term"
 )
 
@@ -13681,7 +13698,10 @@ func (in *Interpreter) Interactive() error {
 </span>        }
         <span class="cov0" title="0">tty, ok := stdio.In.(*os.File)
         processTerminal := !ok || tty == os.Stdin
-        if !processTerminal </span>{
+        if ok &amp;&amp; isatty.IsCygwinTerminal(tty.Fd()) </span>{
+                <span class="cov0" title="0">return in.interactiveLines(tty)
+</span>        }
+        <span class="cov0" title="0">if !processTerminal </span>{
                 <span class="cov0" title="0">in.configTerminal(cfg, tty)
 </span>        }
         <span class="cov0" title="0">rl, err := readline.NewFromConfig(cfg)
@@ -13719,35 +13739,76 @@ func (in *Interpreter) Interactive() error {
                         <span class="cov0" title="0">in.SaveHistory()
                         return err
 </span>                }
-                <span class="cov0" title="0">if len(line) &gt; 0 &amp;&amp; line[0] == '!' </span>{ // history command
-                        <span class="cov0" title="0">hl, err := strconv.Atoi(line[1:])
-                        nh := len(in.Goal.Hist)
-                        if err != nil </span>{
-                                <span class="cov0" title="0">in.Goal.Config.StdIO.ErrPrintf("history number: %q not a number: %s", line[1:], err.Error())
-                                line = ""
-</span>                        } else <span class="cov0" title="0">if hl &gt;= nh </span>{
-                                <span class="cov0" title="0">in.Goal.Config.StdIO.ErrPrintf("history number: %d not in range: [0:%d]", hl, nh)
-                                line = ""
-</span>                        } else {
-                                <span class="cov0" title="0">line = in.Goal.Hist[hl]
-                                in.Goal.Config.StdIO.Printf("h:%d\t%s\n", hl, line)
+                <span class="cov0" title="0">in.runLine(line)</span>
+        }
+}
+
+// runLine runs a line of input of [Interpreter.Interactive]: a history
+// command (!n), or code, whose value is printed.
+func (in *Interpreter) runLine(line string) {
+        <span class="cov0" title="0">if len(line) &gt; 0 &amp;&amp; line[0] == '!' </span>{ // history command
+                <span class="cov0" title="0">hl, err := strconv.Atoi(line[1:])
+                nh := len(in.Goal.Hist)
+                if err != nil </span>{
+                        <span class="cov0" title="0">in.Goal.Config.StdIO.ErrPrintf("history number: %q not a number: %s", line[1:], err.Error())
+                        line = ""
+</span>                } else <span class="cov0" title="0">if hl &gt;= nh </span>{
+                        <span class="cov0" title="0">in.Goal.Config.StdIO.ErrPrintf("history number: %d not in range: [0:%d]", hl, nh)
+                        line = ""
+</span>                } else {
+                        <span class="cov0" title="0">line = in.Goal.Hist[hl]
+                        in.Goal.Config.StdIO.Printf("h:%d\t%s\n", hl, line)
+</span>                }
+        } else <span class="cov0" title="0">if line != "" &amp;&amp; !strings.HasPrefix(line, "history") &amp;&amp; line != "h" </span>{
+                <span class="cov0" title="0">in.Goal.AddHistory(line)
+</span>        }
+        <span class="cov0" title="0">in.Goal.Errors = nil
+        v, hasPrint, err := in.Eval(line)
+        if err == nil &amp;&amp; !hasPrint &amp;&amp; v.IsValid() &amp;&amp; !v.IsZero() &amp;&amp; v.Kind() != reflect.Func </span>{
+                <span class="cov0" title="0">in.Goal.Config.StdIO.Println(v.Interface())
+</span>        }
+}
+
+// interactiveLines runs [Interpreter.Interactive] with plain line input,
+// without line editing or completion, for the terminal of Git Bash and
+// other Cygwin and MSYS2 terminals (mintty) on Windows, which are not
+// consoles: their input and output are pipes, which the line reader cannot
+// use as a terminal. It tells the user to run goal with winpty instead,
+// which makes a console for it.
+func (in *Interpreter) interactiveLines(tty *os.File) error {
+        <span class="cov0" title="0">stdio := &amp;in.Goal.Config.StdIO
+        stdio.ErrPrintln("goal: this terminal (such as that of Git Bash) is not a Windows console, so line editing, completion, and interactive programs do not work: run \"winpty goal\" for them. Using plain line input.")
+        in.Goal.OpenHistory(in.HistFile)
+        r := bufio.NewReader(tty)
+        for </span>{
+                <span class="cov0" title="0">stdio.Print(in.Prompt())
+                line, err := r.ReadString('\n')
+                if in.isClosed() </span>{
+                        <span class="cov0" title="0">in.SaveHistory()
+                        return nil
+</span>                }
+                <span class="cov0" title="0">if err != nil &amp;&amp; line == "" </span>{ // end of the input (Control+D)
+                        <span class="cov0" title="0">in.SaveHistory()
+                        if err == io.EOF </span>{
+                                <span class="cov0" title="0">os.Exit(0)
 </span>                        }
-                } else <span class="cov0" title="0">if line != "" &amp;&amp; !strings.HasPrefix(line, "history") &amp;&amp; line != "h" </span>{
-                        <span class="cov0" title="0">in.Goal.AddHistory(line)
-</span>                }
-                <span class="cov0" title="0">in.Goal.Errors = nil
-                v, hasPrint, err := in.Eval(line)
-                if err == nil &amp;&amp; !hasPrint &amp;&amp; v.IsValid() &amp;&amp; !v.IsZero() &amp;&amp; v.Kind() != reflect.Func </span>{
-                        <span class="cov0" title="0">in.Goal.Config.StdIO.Println(v.Interface())
-</span>                }
+                        <span class="cov0" title="0">return err</span>
+                }
+                <span class="cov0" title="0">in.runLine(strings.TrimRight(line, "\r\n"))</span>
         }
 }
 
 // configTerminal configures the line reader for the given terminal, which
 // is not that of the process (the default), for which it has no signals.
+// Its size is that of the standard output, if it is a file, as the input
+// and output of a console are separate on Windows.
 func (in *Interpreter) configTerminal(cfg *readline.Config, tty *os.File) {
         <span class="cov0" title="0">fd := int(tty.Fd())
-        var restore func() error
+        sizeFd := fd
+        if out, ok := cfg.Stdout.(*os.File); ok </span>{
+                <span class="cov0" title="0">sizeFd = int(out.Fd())
+</span>        }
+        <span class="cov0" title="0">var restore func() error
         var mu sync.Mutex // the line reader also exits raw mode when it closes
         cfg.FuncIsTerminal = func() bool </span>{
                 <span class="cov0" title="0">return term.IsTerminal(fd)
@@ -13772,7 +13833,7 @@ func (in *Interpreter) configTerminal(cfg *readline.Config, tty *os.File) {
                 return err</span>
         }
         <span class="cov0" title="0">cfg.FuncGetSize = func() (int, int) </span>{
-                <span class="cov0" title="0">w, h, err := term.GetSize(fd)
+                <span class="cov0" title="0">w, h, err := term.GetSize(sizeFd)
                 if err != nil </span>{
                         <span class="cov0" title="0">return -1, -1
 </span>                }
@@ -14294,9 +14355,33 @@ func SourceError(sources [][]SourceLine, chunk, line, col int, msg string, err e
 package transpile
 
 import (
+        "runtime"
         "strings"
         "unicode"
+        "unicode/utf8"
 )
+
+// BackslashLiteral is whether a backslash outside of quotes and Go code is
+// a literal char, unless it escapes a char that the shell gives a meaning
+// (see [Escapes]), such that it is the path separator, as in C:\Users
+// and cmd\goal. It is set on Windows, where backslash is the path
+// separator.
+var BackslashLiteral = runtime.GOOS == "windows"
+
+// ShellSpecial are the chars, other than spaces, that the shell gives a
+// meaning outside of quotes, which a backslash escapes.
+const ShellSpecial = "\\\"'`{}[]|&amp;;&lt;&gt;$*?#()"
+
+// Escapes returns whether a backslash outside of quotes and Go code
+// escapes the given char that follows it (0 if none), as it always does,
+// except with [BackslashLiteral], when it only escapes spaces and the
+// other [ShellSpecial] chars than backslash, and is otherwise literal.
+func Escapes(next rune) bool {
+        <span class="cov8" title="1">if !BackslashLiteral </span>{
+                <span class="cov8" title="1">return true
+</span>        }
+        <span class="cov8" title="1">return next != 0 &amp;&amp; next != '\\' &amp;&amp; (unicode.IsSpace(next) || strings.ContainsRune(ShellSpecial, next))</span>
+}
 
 // WordsError is an error of [ExecWords], such as an unterminated string,
 // at a byte offset in the line.
@@ -14412,6 +14497,8 @@ func ExecWords(ln string) ([]string, error) {
 </span>                        }
                         <span class="cov8" title="1">word += string(r)
                         esc = false</span>
+                case r == '\\' &amp;&amp; !quote &amp;&amp; brace == 0 &amp;&amp; !Escapes(nextRune(ln[i+1:])):
+                        <span class="cov8" title="1">word += string(r)</span> // literal (see BackslashLiteral)
                 case r == '\\':
                         <span class="cov8" title="1">esc = true
                         word += string(r)</span>
@@ -14493,6 +14580,15 @@ func ExecWords(ln string) ([]string, error) {
                 <span class="cov0" title="0">return words, &amp;WordsError{Pos: brackStart, Msg: "missing closing ]"}</span>
         }
         <span class="cov8" title="1">return words, nil</span>
+}
+
+// nextRune returns the first rune of s, or 0 if it is empty.
+func nextRune(s string) rune {
+        <span class="cov8" title="1">if s == "" </span>{
+                <span class="cov8" title="1">return 0
+</span>        }
+        <span class="cov8" title="1">r, _ := utf8.DecodeRuneInString(s)
+        return r</span>
 }
 
 // ExecWordIsCommand returns true if given exec word is a command-like string
@@ -36094,14 +36190,13 @@ func (in *Interpreter) Eval(src string) (res reflect.Value, err error) {
 // the first time, if any, and again when the terminal is restarted after it
 // ends (Control+D). Control+C interrupts the code and commands that are
 // running. Call [UseGUI] and [interpreter.Interpreter.Config] first.
-// It is not supported on Windows.
 func InteractiveTerminal(c *interpreter.Config, in *interpreter.Interpreter, tm *terminal.Terminal) {
         <span class="cov8" title="1">expr := ""
         if c != nil </span>{
                 <span class="cov8" title="1">expr = c.Expr
 </span>        }
-        <span class="cov8" title="1">tm.Func = func(tty *os.File) error </span>{
-                <span class="cov8" title="1">in.SetIO(tty, tty, tty)
+        <span class="cov8" title="1">tm.Func = func(tin, tout *os.File) error </span>{
+                <span class="cov8" title="1">in.SetIO(tin, tout, tout)
                 if expr != "" </span>{
                         <span class="cov8" title="1">in.Eval(expr)
                         expr = ""
