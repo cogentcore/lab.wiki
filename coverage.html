@@ -177,13 +177,13 @@
 				
 				<option value="file60">cogentcore.org/lab/goal/goalib/goalib.go (0.0%)</option>
 				
-				<option value="file61">cogentcore.org/lab/goal/goalls/doc.go (44.6%)</option>
+				<option value="file61">cogentcore.org/lab/goal/goalls/doc.go (38.7%)</option>
 				
 				<option value="file62">cogentcore.org/lab/goal/goalls/jsonrpc.go (0.0%)</option>
 				
 				<option value="file63">cogentcore.org/lab/goal/goalls/mapping.go (0.0%)</option>
 				
-				<option value="file64">cogentcore.org/lab/goal/goalls/server.go (0.0%)</option>
+				<option value="file64">cogentcore.org/lab/goal/goalls/server.go (3.1%)</option>
 				
 				<option value="file65">cogentcore.org/lab/goal/interpreter/config.go (0.0%)</option>
 				
@@ -13656,6 +13656,28 @@ func line(lines []string, ln int) string {
         <span class="cov0" title="0">return lines[ln]</span>
 }
 
+// sameCode returns whether the Go code of the given line of the Goal
+// file is the same as its source, apart from spaces.
+func (d *doc) sameCode(ln int) bool {
+        <span class="cov0" title="0">gl := d.code.GoLine(ln)
+        return gl &gt;= 0 &amp;&amp; stripSpaces(line(d.lines, ln)) == stripSpaces(d.code.Lines[gl])
+</span>}
+
+// sameText returns whether the text of the Go code at the given line and
+// character, of the given length, in the given encoding, is the same as
+// that of the Goal file at the given line and character.
+func (d *doc) sameText(enc encoding, gl, gc, n, sl, sc int) bool {
+        <span class="cov0" title="0">gtxt := []rune(line(d.code.Lines, gl))
+        gst, ged := enc.toRune(string(gtxt), gc), enc.toRune(string(gtxt), gc+n)
+        stxt := []rune(line(d.lines, sl))
+        sst := enc.toRune(string(stxt), sc)
+        sed := sst + ged - gst
+        if ged &lt;= gst || sed &gt; len(stxt) </span>{
+                <span class="cov0" title="0">return false
+</span>        }
+        <span class="cov0" title="0">return string(gtxt[gst:ged]) == string(stxt[sst:sed])</span>
+}
+
 // toGo returns the position in the Go code of the given position in the
 // Goal file, in the given encoding, and whether it has one.
 func (d *doc) toGo(enc encoding, ln, ch int) (int, int, bool) {
@@ -13971,6 +13993,12 @@ func (s *Server) semanticTokens(d *doc, result json.RawMessage) json.RawMessage 
                 if !ok </span>{
                         <span class="cov0" title="0">continue</span>
                 }
+                // On a line whose Go code is not the same as its source, only the
+                // tokens with the same text in it are kept: not those of the code
+                // that the transpiler adds, such as the calls of tensor indexing.
+                <span class="cov0" title="0">if !d.sameCode(l) &amp;&amp; !d.sameText(s.enc, ln, ch, t[2], l, c) </span>{
+                        <span class="cov0" title="0">continue</span>
+                }
                 <span class="cov0" title="0">toks = append(toks, [5]int{l, c, t[2], t[3], t[4]})</span>
         }
         <span class="cov0" title="0">s.mu.Unlock()
@@ -13980,6 +14008,9 @@ func (s *Server) semanticTokens(d *doc, result json.RawMessage) json.RawMessage 
 </span>                }
                 <span class="cov0" title="0">return a[1] - b[1]</span>
         })
+        <span class="cov0" title="0">toks = slices.CompactFunc(toks, func(a, b [5]int) bool </span>{ // at the same position
+                <span class="cov0" title="0">return a[0] == b[0] &amp;&amp; a[1] == b[1]
+</span>        })
         <span class="cov0" title="0">out := make([]int, 0, 5*len(toks))
         pl, pc := 0, 0
         for _, t := range toks </span>{
@@ -14000,17 +14031,30 @@ func (s *Server) semanticTokens(d *doc, result json.RawMessage) json.RawMessage 
 // inlayHints returns the given inlay hints of the Go code of the given
 // Goal file at their positions in the Goal file, with the Go code of the
 // lines with errors, when it is not the same as their source, after them.
+// The hints of the lines whose Go code is not the same as their source,
+// such as tensor indexing, are omitted, as they are about the Go code.
 func (s *Server) inlayHints(d *doc, result json.RawMessage) json.RawMessage {
         <span class="cov0" title="0">res, ok := s.mapJSON(result, d, false)
         if !ok </span>{
                 <span class="cov0" title="0">res = json.RawMessage("[]")
 </span>        }
-        <span class="cov0" title="0">var hints []any
+        <span class="cov0" title="0">var all []any
         dec := json.NewDecoder(bytes.NewReader(res))
         dec.UseNumber()
-        dec.Decode(&amp;hints)
+        dec.Decode(&amp;all)
         s.mu.Lock()
-        for sl, code := range d.goCode </span>{
+        hints := make([]any, 0, len(all))
+        for _, h := range all </span>{
+                <span class="cov0" title="0">if hm, ok := h.(map[string]any); ok </span>{
+                        <span class="cov0" title="0">if p, ok := hm["position"].(map[string]any); ok </span>{
+                                <span class="cov0" title="0">if ln, ok := toInt(p["line"]); ok &amp;&amp; !d.sameCode(ln) </span>{
+                                        <span class="cov0" title="0">continue</span>
+                                }
+                        }
+                }
+                <span class="cov0" title="0">hints = append(hints, h)</span>
+        }
+        <span class="cov0" title="0">for sl, code := range d.goCode </span>{
                 <span class="cov0" title="0">src := line(d.lines, sl)
                 hints = append(hints, map[string]any{
                         "position":    map[string]any{"line": sl, "character": s.enc.fromRune(src, len([]rune(src)))},
@@ -14064,6 +14108,7 @@ import (
 
         "cogentcore.org/lab/goal/goalfmt"
         "cogentcore.org/lab/goal/transpile"
+        "github.com/pmezard/go-difflib/difflib"
 )
 
 // Server is a language server for Goal files, which is a proxy for gopls
@@ -14351,27 +14396,36 @@ func (s *Server) writeGo(d *doc) {
 }
 
 // format responds to the given formatting request for the given Goal
-// file with its text formatted by goalfmt, which also fixes its imports.
+// file with the edits of formatting it with goalfmt, which also fixes its
+// imports: one for each range of lines that changed, as gopls does, so
+// that editors can apply the edits within a range of lines (to indent them).
 func (s *Server) format(d *doc, m *message) error {
         <span class="cov0" title="0">s.mu.Lock()
-        text, filename, lines, enc := d.text, d.filename, d.lines, s.enc
+        text, filename := d.text, d.filename
         s.mu.Unlock()
         res, err := goalfmt.Source(filename, []byte(text), nil)
         if err != nil </span>{
                 <span class="cov0" title="0">e, _ := json.Marshal(map[string]any{"code": -32803, "message": err.Error()})
                 return s.client.write(&amp;message{ID: m.ID, Error: e})
 </span>        }
-        <span class="cov0" title="0">if bytes.Equal(res, []byte(text)) </span>{
-                <span class="cov0" title="0">return s.client.write(&amp;message{ID: m.ID, Result: json.RawMessage("[]")})
-</span>        }
-        <span class="cov0" title="0">last := len(lines) - 1
-        edit := map[string]any{
-                "range": map[string]any{
-                        "start": map[string]any{"line": 0, "character": 0},
-                        "end":   map[string]any{"line": last, "character": enc.fromRune(lines[last], len([]rune(lines[last])))}},
-                "newText": string(res)}
-        b, _ := json.Marshal([]any{edit})
+        <span class="cov0" title="0">b, _ := json.Marshal(lineEdits(text, string(res)))
         return s.client.write(&amp;message{ID: m.ID, Result: b})</span>
+}
+
+// lineEdits returns the edits that change the given text to the given new
+// text, replacing whole lines, one for each range of lines that changed.
+func lineEdits(text, res string) []any {
+        <span class="cov8" title="1">a, b := strings.SplitAfter(text, "\n"), strings.SplitAfter(res, "\n")
+        edits := []any{}
+        for _, op := range difflib.NewMatcher(a, b).GetOpCodes() </span>{
+                <span class="cov8" title="1">if op.Tag == 'e' </span>{
+                        <span class="cov8" title="1">continue</span>
+                }
+                <span class="cov8" title="1">edits = append(edits, map[string]any{
+                        "range":   lspRange(op.I1, 0, op.I2, 0),
+                        "newText": strings.Join(b[op.J1:op.J2], "")})</span>
+        }
+        <span class="cov8" title="1">return edits</span>
 }
 
 // goplsMessage handles the given message from gopls.
@@ -14505,7 +14559,7 @@ func (s *Server) diagnostics(d *doc, params json.RawMessage) error {
 </span>                        // the Go code of a line that is not the same as its source
                         <span class="cov0" title="0">if sl := d.code.SourceLine(goLine); sl &gt;= 0 </span>{
                                 <span class="cov0" title="0">goCode := strings.TrimSpace(d.code.Lines[goLine])
-                                if stripSpaces(goCode) != stripSpaces(line(d.lines, sl)) </span>{
+                                if !d.sameCode(sl) </span>{
                                         <span class="cov0" title="0">dm["message"] = toString(dm["message"]) + "\nGo: " + goCode
                                         if fmt.Sprint(dm["severity"]) == "1" </span>{ // an error
                                                 <span class="cov0" title="0">d.goCode[sl] = goCode
@@ -14547,7 +14601,7 @@ func (s *Server) publish(d *doc) error {
 
 // lspRange returns a range with the given positions.
 func lspRange(sl, sc, el, ec int) map[string]any {
-        <span class="cov0" title="0">return map[string]any{"start": map[string]any{"line": sl, "character": sc}, "end": map[string]any{"line": el, "character": ec}}
+        <span class="cov8" title="1">return map[string]any{"start": map[string]any{"line": sl, "character": sc}, "end": map[string]any{"line": el, "character": ec}}
 </span>}
 
 // toString returns the given value as a string, if it is one.
