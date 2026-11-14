@@ -349,7 +349,7 @@
 				
 				<option value="file146">cogentcore.org/lab/mvmlab/labsymbols/symbols.go (0.0%)</option>
 				
-				<option value="file147">cogentcore.org/lab/mvmlab/mvmlab.go (63.2%)</option>
+				<option value="file147">cogentcore.org/lab/mvmlab/mvmlab.go (60.5%)</option>
 				
 				<option value="file148">cogentcore.org/lab/mvmlab/tensorsymbols/gen_cogentcore_org_lab_goal_goalib.go (0.0%)</option>
 				
@@ -535,13 +535,13 @@
 				
 				<option value="file239">cogentcore.org/lab/stats/metric/funcs.go (89.9%)</option>
 				
-				<option value="file240">cogentcore.org/lab/stats/metric/matrix.go (61.6%)</option>
+				<option value="file240">cogentcore.org/lab/stats/metric/matrix.go (76.7%)</option>
 				
 				<option value="file241">cogentcore.org/lab/stats/metric/metrics.go (71.4%)</option>
 				
 				<option value="file242">cogentcore.org/lab/stats/metric/misc.go (0.0%)</option>
 				
-				<option value="file243">cogentcore.org/lab/stats/metric/vec.go (17.8%)</option>
+				<option value="file243">cogentcore.org/lab/stats/metric/vec.go (17.1%)</option>
 				
 				<option value="file244">cogentcore.org/lab/stats/stats/describe.go (0.0%)</option>
 				
@@ -601,17 +601,17 @@
 				
 				<option value="file272">cogentcore.org/lab/tensor/masked.go (27.6%)</option>
 				
-				<option value="file273">cogentcore.org/lab/tensor/number.go (29.9%)</option>
+				<option value="file273">cogentcore.org/lab/tensor/number.go (33.6%)</option>
 				
 				<option value="file274">cogentcore.org/lab/tensor/projection2d.go (87.2%)</option>
 				
 				<option value="file275">cogentcore.org/lab/tensor/reshaped.go (59.3%)</option>
 				
-				<option value="file276">cogentcore.org/lab/tensor/rows.go (16.7%)</option>
+				<option value="file276">cogentcore.org/lab/tensor/rows.go (36.1%)</option>
 				
 				<option value="file277">cogentcore.org/lab/tensor/shape.go (57.1%)</option>
 				
-				<option value="file278">cogentcore.org/lab/tensor/sliced.go (60.3%)</option>
+				<option value="file278">cogentcore.org/lab/tensor/sliced.go (66.3%)</option>
 				
 				<option value="file279">cogentcore.org/lab/tensor/slices.go (93.0%)</option>
 				
@@ -655,13 +655,13 @@
 				
 				<option value="file299">cogentcore.org/lab/tensorfs/commands.go (2.5%)</option>
 				
-				<option value="file300">cogentcore.org/lab/tensorfs/copy.go (0.0%)</option>
+				<option value="file300">cogentcore.org/lab/tensorfs/copy.go (20.5%)</option>
 				
-				<option value="file301">cogentcore.org/lab/tensorfs/dir.go (48.8%)</option>
+				<option value="file301">cogentcore.org/lab/tensorfs/dir.go (52.8%)</option>
 				
 				<option value="file302">cogentcore.org/lab/tensorfs/file.go (95.7%)</option>
 				
-				<option value="file303">cogentcore.org/lab/tensorfs/fs.go (71.2%)</option>
+				<option value="file303">cogentcore.org/lab/tensorfs/fs.go (72.6%)</option>
 				
 				<option value="file304">cogentcore.org/lab/tensorfs/list.go (53.3%)</option>
 				
@@ -671,7 +671,9 @@
 				
 				<option value="file307">cogentcore.org/lab/tensorfs/tar.go (58.3%)</option>
 				
-				<option value="file308">cogentcore.org/lab/vector/vector.go (100.0%)</option>
+				<option value="file308">cogentcore.org/lab/tensorfs/write.go (86.4%)</option>
+				
+				<option value="file309">cogentcore.org/lab/vector/vector.go (100.0%)</option>
 				
 				</select>
 			</div>
@@ -34976,6 +34978,7 @@ package lab
 //go:generate core generate
 
 import (
+        "cogentcore.org/core/base/dirsort"
         "fmt"
         "io/fs"
         "log/slog"
@@ -35088,7 +35091,7 @@ func (br *Browser) UpdateFiles() { //types:add
 </span>        }
         <span class="cov8" title="1">files := br.Files
         if br.FS != nil </span>{
-                <span class="cov8" title="1">files.SortByModTime = true
+                <span class="cov8" title="1">files.FSSort = dirsort.Sort{By: dirsort.ModTime} // (the order they were made in)
                 files.OpenPathFS(br.FS, br.DataRoot)
 </span>        } else {
                 <span class="cov0" title="0">files.OpenPath(br.DataRoot)
@@ -35268,6 +35271,17 @@ import (
         "cogentcore.org/lab/table"
         "cogentcore.org/lab/tensor"
         "cogentcore.org/lab/tensorfs"
+        "github.com/hack-pad/hackpadfs"
+)
+
+// the files of a tensorfs can be changed in a [DataTree], with the
+// hackpadfs interfaces of the operations, and copied as clones of their
+// tensors (see [filetree.CopyFS])
+var (
+        _ hackpadfs.MkdirAllFS  = (*tensorfs.Node)(nil)
+        _ hackpadfs.RenameFS    = (*tensorfs.Node)(nil)
+        _ hackpadfs.RemoveAllFS = (*tensorfs.Node)(nil)
+        _ filetree.CopyFS       = (*tensorfs.Node)(nil)
 )
 
 // Treer is an interface for getting the Root node as a DataTree struct.
@@ -38408,7 +38422,7 @@ func InteractiveTerminal(c *interpreter.Config, in *interpreter.Interpreter, tm 
                 <span class="cov8" title="1">return in.Interactive()</span>
         }
         <span class="cov8" title="1">tm.OnInterrupt(in.Interrupt)
-        tm.OnResize(func(cols, rows int) </span>{ <span class="cov8" title="1">in.SizeChanged() }</span>)
+        tm.OnResize(func(cols, rows int) </span>{ <span class="cov0" title="0">in.SizeChanged() }</span>)
 }
 </pre>
 		
@@ -57933,6 +57947,9 @@ func InvCosine(a, b tensor.Tensor) tensor.Values {
 package metric
 
 import (
+        "math"
+        "reflect"
+
         "cogentcore.org/lab/matrix"
         "cogentcore.org/lab/tensor"
 )
@@ -58058,6 +58075,11 @@ func CrossMatrix(fun any, a, b tensor.Tensor) tensor.Values {
 // which is typical in neural network models, and use
 // Correlation if they are on very different scales, because it effectively rescales).
 // The resulting matrix can be used as the input to PCA or SVD eigenvalue decomposition.
+//
+// The input data is first copied into contiguous per-cell vectors, so the
+// metric function operates on plain 1D tensors. [Covariance] and [Correlation]
+// on data without NaN values are computed directly from per-cell means
+// computed once, which is much faster than calling the metric per pair.
 func CovarianceMatrixOut(fun any, in tensor.Tensor, out tensor.Values) error {
         <span class="cov8" title="1">mfun, err := AsMetricFunc(fun)
         if err != nil </span>{
@@ -58068,8 +58090,33 @@ func CovarianceMatrixOut(fun any, in tensor.Tensor, out tensor.Values) error {
                 <span class="cov0" title="0">return nil
 </span>        }
         <span class="cov8" title="1">out.SetShapeSizes(cells, cells)
-        flatvw := tensor.NewReshaped(in, rows, cells)
 </span>
+        // cols has the data transposed into one contiguous vector per cell,
+        // read once from the input in row-major order.
+        <span class="cov8" title="1">cols := tensor.NewFloat64(cells, rows)
+        hasNaN := false
+        for r := range rows </span>{
+                <span class="cov8" title="1">for c := range cells </span>{
+                        <span class="cov8" title="1">v := in.Float1D(r*cells + c)
+                        if math.IsNaN(v) </span>{
+                                <span class="cov8" title="1">hasNaN = true
+</span>                        }
+                        <span class="cov8" title="1">cols.Values[c*rows+r] = v</span>
+                }
+        }
+
+        <span class="cov8" title="1">if !hasNaN </span>{
+                <span class="cov8" title="1">fp := reflect.ValueOf(mfun).Pointer()
+                switch fp </span>{
+                case reflect.ValueOf(Covariance).Pointer():
+                        <span class="cov8" title="1">covarianceMatrixDirect(cols.Values, rows, cells, false, out)
+                        return nil</span>
+                case reflect.ValueOf(Correlation).Pointer():
+                        <span class="cov8" title="1">covarianceMatrixDirect(cols.Values, rows, cells, true, out)
+                        return nil</span>
+                }
+        }
+
         <span class="cov8" title="1">coords := matrix.TriLIndicies(cells)
         nc := coords.DimSize(0)
 </span>        // note: flops estimating 3 per item on average -- different for different metrics.
@@ -58077,11 +58124,11 @@ func CovarianceMatrixOut(fun any, in tensor.Tensor, out tensor.Values) error {
                 func(idx int, tsr ...tensor.Tensor) {
                         <span class="cov8" title="1">cx := coords.Int(idx, 0)
                         cy := coords.Int(idx, 1)
-                        av := tensor.Reslice(tsr[0], tensor.FullAxis, cx)
-                        bv := tensor.Reslice(tsr[0], tensor.FullAxis, cy)
+                        av := tensor.Cells1D(cols, cx)
+                        bv := tensor.Cells1D(cols, cy)
                         mout := mfun(av, bv)
-                        tsr[1].SetFloat(mout.Float1D(0), cx, cy)
-</span>                }, flatvw, out)
+                        tsr[0].SetFloat(mout.Float1D(0), cx, cy)
+</span>                }, out)
         <span class="cov8" title="1">for idx := range nc </span>{ // copy to upper
                 <span class="cov8" title="1">cx := coords.Int(idx, 0)
                 cy := coords.Int(idx, 1)
@@ -58091,6 +58138,61 @@ func CovarianceMatrixOut(fun any, in tensor.Tensor, out tensor.Values) error {
                 <span class="cov8" title="1">out.SetFloat(out.Float(cx, cy), cy, cx)</span>
         }
         <span class="cov8" title="1">return nil</span>
+}
+
+// covarianceMatrixDirect computes the covariance matrix (or the correlation
+// matrix if corr) of the per-cell vectors in cols ([cells][rows], without NaNs)
+// into out, giving the same values as [Covariance] or [Correlation] per pair.
+// Centers each cell vector once, then computes the lower triangle of
+// dot products, threaded over output rows.
+func covarianceMatrixDirect(cols []float64, rows, cells int, corr bool, out tensor.Values) {
+        <span class="cov8" title="1">for c := range cells </span>{
+                <span class="cov8" title="1">x := cols[c*rows : (c+1)*rows]
+                mean := 0.0
+                for _, v := range x </span>{
+                        <span class="cov8" title="1">mean += v
+</span>                }
+                <span class="cov8" title="1">mean /= float64(rows)
+                for r := range x </span>{
+                        <span class="cov8" title="1">x[r] -= mean
+</span>                }
+        }
+        <span class="cov8" title="1">res := make([]float64, cells*cells)
+        n := float64(rows)
+        tensor.VectorizeThreaded(rows*cells/2, func(tsr ...tensor.Tensor) int </span>{ <span class="cov8" title="1">return cells }</span>,
+                func(i int, tsr ...tensor.Tensor) {
+                        <span class="cov8" title="1">xi := cols[i*rows : (i+1)*rows]
+                        for j := 0; j &lt;= i; j++ </span>{
+                                <span class="cov8" title="1">xj := cols[j*rows : (j+1)*rows]
+                                s := 0.0
+                                for r, v := range xi </span>{
+                                        <span class="cov8" title="1">s += v * xj[r]
+</span>                                }
+                                <span class="cov8" title="1">res[i*cells+j] = s / n</span>
+                        }
+                }, out)
+        <span class="cov8" title="1">if corr </span>{
+                <span class="cov8" title="1">for i := range cells </span>{
+                        <span class="cov8" title="1">for j := 0; j &lt; i; j++ </span>{
+                                <span class="cov8" title="1">vp := math.Sqrt(res[i*cells+i] * res[j*cells+j])
+                                if vp &gt; 0 </span>{
+                                        <span class="cov8" title="1">res[i*cells+j] /= vp
+</span>                                }
+                        }
+                }
+                <span class="cov8" title="1">for i := range cells </span>{ // after off-diagonals, which use the variances
+                        <span class="cov8" title="1">if res[i*cells+i] &gt; 0 </span>{
+                                <span class="cov8" title="1">res[i*cells+i] = 1
+</span>                        }
+                }
+        }
+        <span class="cov8" title="1">for i := range cells </span>{
+                <span class="cov8" title="1">for j := 0; j &lt;= i; j++ </span>{
+                        <span class="cov8" title="1">v := res[i*cells+j]
+                        out.SetFloat1D(v, i*cells+j)
+                        out.SetFloat1D(v, j*cells+i)
+</span>                }
+        }
 }
 
 // CovarianceMatrix generates the cells x cells square covariance matrix
@@ -59010,7 +59112,7 @@ func VectorizePre3Out64(a, b tensor.Tensor, iniX, iniY, iniZ float64, preA, preB
 </span>                                }
                         }
                 default:
-                        <span class="cov8" title="1">switch y := b.(type) </span>{
+                        <span class="cov0" title="0">switch y := b.(type) </span>{
                         case *tensor.Float64:
                                 <span class="cov0" title="0">for i := range rows </span>{
                                         <span class="cov0" title="0">ox, oy, oz = fun(a.Float1D(i), y.Float1D(i), prevA, prevB, ox, oy, oz)
@@ -59020,8 +59122,8 @@ func VectorizePre3Out64(a, b tensor.Tensor, iniX, iniY, iniZ float64, preA, preB
                                         <span class="cov0" title="0">ox, oy, oz = fun(a.Float1D(i), y.Float1D(i), prevA, prevB, ox, oy, oz)
 </span>                                }
                         default:
-                                <span class="cov8" title="1">for i := range rows </span>{
-                                        <span class="cov8" title="1">ox, oy, oz = fun(a.Float1D(i), b.Float1D(i), prevA, prevB, ox, oy, oz)
+                                <span class="cov0" title="0">for i := range rows </span>{
+                                        <span class="cov0" title="0">ox, oy, oz = fun(a.Float1D(i), b.Float1D(i), prevA, prevB, ox, oy, oz)
 </span>                                }
                         }
                 }
@@ -65545,8 +65647,8 @@ func (tsr *Number[T]) SetDiv5D(val T, i, j, k, l, m int) {
 ///////  Strings
 
 func (tsr *Number[T]) SetString(val string, i ...int) {
-        <span class="cov0" title="0">if fv, err := strconv.ParseFloat(val, 64); err == nil </span>{
-                <span class="cov0" title="0">tsr.Values[tsr.shape.IndexTo1D(i...)] = T(fv)
+        <span class="cov8" title="1">if fv, err := strconv.ParseFloat(val, 64); err == nil </span>{
+                <span class="cov8" title="1">tsr.Values[tsr.shape.IndexTo1D(i...)] = T(fv)
 </span>        }
 }
 
@@ -65621,11 +65723,11 @@ func (tsr *Number[T]) AppendRowFloat(val ...float64) {
 ///////  Ints
 
 func (tsr *Number[T]) Int(i ...int) int {
-        <span class="cov0" title="0">return int(tsr.Values[tsr.shape.IndexTo1D(i...)])
+        <span class="cov8" title="1">return int(tsr.Values[tsr.shape.IndexTo1D(i...)])
 </span>}
 
 func (tsr *Number[T]) SetInt(val int, i ...int) {
-        <span class="cov0" title="0">tsr.Values[tsr.shape.IndexTo1D(i...)] = T(val)
+        <span class="cov8" title="1">tsr.Values[tsr.shape.IndexTo1D(i...)] = T(val)
 </span>}
 
 func (tsr *Number[T]) Int1D(i int) int {
@@ -65633,7 +65735,7 @@ func (tsr *Number[T]) Int1D(i int) int {
 </span>}
 
 func (tsr *Number[T]) SetInt1D(val int, i int) {
-        <span class="cov0" title="0">tsr.Values[NegIndex(i, len(tsr.Values))] = T(val)
+        <span class="cov8" title="1">tsr.Values[NegIndex(i, len(tsr.Values))] = T(val)
 </span>}
 
 func (tsr *Number[T]) IntRow(row, cell int) int {
@@ -66322,16 +66424,16 @@ func (rw *Rows) RowIndex(idx int) int {
 // which is the length of the index list or number of outer
 // rows dimension of tensor if no indexes (full sequential view).
 func (rw *Rows) NumRows() int {
-        <span class="cov0" title="0">if rw.Indexes == nil </span>{
+        <span class="cov8" title="1">if rw.Indexes == nil </span>{
                 <span class="cov0" title="0">return rw.Tensor.DimSize(0)
 </span>        }
-        <span class="cov0" title="0">return len(rw.Indexes)</span>
+        <span class="cov8" title="1">return len(rw.Indexes)</span>
 }
 
 func (rw *Rows) String() string           { <span class="cov0" title="0">return Sprintf("", rw.Tensor, 0) }</span>
 func (rw *Rows) Label() string            { <span class="cov0" title="0">return rw.Tensor.Label() }</span>
 func (rw *Rows) Metadata() *metadata.Data { <span class="cov0" title="0">return rw.Tensor.Metadata() }</span>
-func (rw *Rows) NumDims() int             { <span class="cov0" title="0">return rw.Tensor.NumDims() }</span>
+func (rw *Rows) NumDims() int             { <span class="cov8" title="1">return rw.Tensor.NumDims() }</span>
 
 // If we have Indexes, this is the effective shape sizes using
 // the current number of indexes as the outermost row dimension size.
@@ -66366,10 +66468,10 @@ func (rw *Rows) Len() int {
 // DimSize returns size of given dimension, returning NumRows()
 // for first dimension.
 func (rw *Rows) DimSize(dim int) int {
-        <span class="cov0" title="0">if dim == 0 </span>{
-                <span class="cov0" title="0">return rw.NumRows()
+        <span class="cov8" title="1">if dim == 0 </span>{
+                <span class="cov8" title="1">return rw.NumRows()
 </span>        }
-        <span class="cov0" title="0">return rw.Tensor.DimSize(dim)</span>
+        <span class="cov8" title="1">return rw.Tensor.DimSize(dim)</span>
 }
 
 // RowCellSize returns the size of the outermost Row shape dimension
@@ -66696,10 +66798,10 @@ func (rw *Rows) Swap(i, j int) {
 // Float returns the value of given index as a float64.
 // The first index value is indirected through the indexes.
 func (rw *Rows) Float(i ...int) float64 {
-        <span class="cov0" title="0">if rw.Indexes == nil </span>{
+        <span class="cov8" title="1">if rw.Indexes == nil </span>{
                 <span class="cov0" title="0">return rw.Tensor.Float(i...)
 </span>        }
-        <span class="cov0" title="0">ic := slices.Clone(i)
+        <span class="cov8" title="1">ic := slices.Clone(i)
         ic[0] = rw.Indexes[ic[0]]
         return rw.Tensor.Float(ic...)</span>
 }
@@ -66707,11 +66809,11 @@ func (rw *Rows) Float(i ...int) float64 {
 // SetFloat sets the value of given index as a float64
 // The first index value is indirected through the [Rows.Indexes].
 func (rw *Rows) SetFloat(val float64, i ...int) {
-        <span class="cov0" title="0">if rw.Indexes == nil </span>{
+        <span class="cov8" title="1">if rw.Indexes == nil </span>{
                 <span class="cov0" title="0">rw.Tensor.SetFloat(val, i...)
                 return
 </span>        }
-        <span class="cov0" title="0">ic := slices.Clone(i)
+        <span class="cov8" title="1">ic := slices.Clone(i)
         ic[0] = rw.Indexes[ic[0]]
         rw.Tensor.SetFloat(val, ic...)</span>
 }
@@ -66735,20 +66837,20 @@ func (rw *Rows) SetFloatRow(val float64, row, cell int) {
 // Float1D is somewhat expensive if indexes are set, because it needs to convert
 // the flat index back into a full n-dimensional index and then use that api.
 func (rw *Rows) Float1D(i int) float64 {
-        <span class="cov0" title="0">if rw.Indexes == nil </span>{
+        <span class="cov8" title="1">if rw.Indexes == nil </span>{
                 <span class="cov0" title="0">return rw.Tensor.Float1D(i)
 </span>        }
-        <span class="cov0" title="0">return rw.Float(rw.Tensor.Shape().IndexFrom1D(i)...)</span>
+        <span class="cov8" title="1">return rw.Float(rw.Tensor.Shape().IndexFrom1D(i)...)</span>
 }
 
 // SetFloat1D is somewhat expensive if indexes are set, because it needs to convert
 // the flat index back into a full n-dimensional index and then use that api.
 func (rw *Rows) SetFloat1D(val float64, i int) {
-        <span class="cov0" title="0">if rw.Indexes == nil </span>{
+        <span class="cov8" title="1">if rw.Indexes == nil </span>{
                 <span class="cov0" title="0">rw.Tensor.SetFloat1D(val, i)
                 return
 </span>        }
-        <span class="cov0" title="0">rw.SetFloat(val, rw.Tensor.Shape().IndexFrom1D(i)...)</span>
+        <span class="cov8" title="1">rw.SetFloat(val, rw.Tensor.Shape().IndexFrom1D(i)...)</span>
 }
 
 ///////  Strings
@@ -66756,10 +66858,10 @@ func (rw *Rows) SetFloat1D(val float64, i int) {
 // StringValue returns the value of given index as a string.
 // The first index value is indirected through the indexes.
 func (rw *Rows) StringValue(i ...int) string {
-        <span class="cov0" title="0">if rw.Indexes == nil </span>{
+        <span class="cov8" title="1">if rw.Indexes == nil </span>{
                 <span class="cov0" title="0">return rw.Tensor.StringValue(i...)
 </span>        }
-        <span class="cov0" title="0">ic := slices.Clone(i)
+        <span class="cov8" title="1">ic := slices.Clone(i)
         ic[0] = rw.Indexes[ic[0]]
         return rw.Tensor.StringValue(ic...)</span>
 }
@@ -66767,11 +66869,11 @@ func (rw *Rows) StringValue(i ...int) string {
 // SetString sets the value of given index as a string
 // The first index value is indirected through the [Rows.Indexes].
 func (rw *Rows) SetString(val string, i ...int) {
-        <span class="cov0" title="0">if rw.Indexes == nil </span>{
+        <span class="cov8" title="1">if rw.Indexes == nil </span>{
                 <span class="cov0" title="0">rw.Tensor.SetString(val, i...)
                 return
 </span>        }
-        <span class="cov0" title="0">ic := slices.Clone(i)
+        <span class="cov8" title="1">ic := slices.Clone(i)
         ic[0] = rw.Indexes[ic[0]]
         rw.Tensor.SetString(val, ic...)</span>
 }
@@ -66801,20 +66903,20 @@ func (rw *Rows) AppendRowFloat(val ...float64) {
 // String1D is somewhat expensive if indexes are set, because it needs to convert
 // the flat index back into a full n-dimensional index and then use that api.
 func (rw *Rows) String1D(i int) string {
-        <span class="cov0" title="0">if rw.Indexes == nil </span>{
+        <span class="cov8" title="1">if rw.Indexes == nil </span>{
                 <span class="cov0" title="0">return rw.Tensor.String1D(i)
 </span>        }
-        <span class="cov0" title="0">return rw.StringValue(rw.Tensor.Shape().IndexFrom1D(i)...)</span>
+        <span class="cov8" title="1">return rw.StringValue(rw.Tensor.Shape().IndexFrom1D(i)...)</span>
 }
 
 // SetString1D is somewhat expensive if indexes are set, because it needs to convert
 // the flat index back into a full n-dimensional index and then use that api.
 func (rw *Rows) SetString1D(val string, i int) {
-        <span class="cov0" title="0">if rw.Indexes == nil </span>{
+        <span class="cov8" title="1">if rw.Indexes == nil </span>{
                 <span class="cov0" title="0">rw.Tensor.SetString1D(val, i)
                 return
 </span>        }
-        <span class="cov0" title="0">rw.SetString(val, rw.Tensor.Shape().IndexFrom1D(i)...)</span>
+        <span class="cov8" title="1">rw.SetString(val, rw.Tensor.Shape().IndexFrom1D(i)...)</span>
 }
 
 // AppendRowString adds a row and sets string value(s), up to number of cells.
@@ -66828,10 +66930,10 @@ func (rw *Rows) AppendRowString(val ...string) {
 // Int returns the value of given index as an int.
 // The first index value is indirected through the indexes.
 func (rw *Rows) Int(i ...int) int {
-        <span class="cov0" title="0">if rw.Indexes == nil </span>{
+        <span class="cov8" title="1">if rw.Indexes == nil </span>{
                 <span class="cov0" title="0">return rw.Tensor.Int(i...)
 </span>        }
-        <span class="cov0" title="0">ic := slices.Clone(i)
+        <span class="cov8" title="1">ic := slices.Clone(i)
         ic[0] = rw.Indexes[ic[0]]
         return rw.Tensor.Int(ic...)</span>
 }
@@ -66839,11 +66941,11 @@ func (rw *Rows) Int(i ...int) int {
 // SetInt sets the value of given index as an int
 // The first index value is indirected through the [Rows.Indexes].
 func (rw *Rows) SetInt(val int, i ...int) {
-        <span class="cov0" title="0">if rw.Indexes == nil </span>{
+        <span class="cov8" title="1">if rw.Indexes == nil </span>{
                 <span class="cov0" title="0">rw.Tensor.SetInt(val, i...)
                 return
 </span>        }
-        <span class="cov0" title="0">ic := slices.Clone(i)
+        <span class="cov8" title="1">ic := slices.Clone(i)
         ic[0] = rw.Indexes[ic[0]]
         rw.Tensor.SetInt(val, ic...)</span>
 }
@@ -66873,20 +66975,20 @@ func (rw *Rows) AppendRowInt(val ...int) {
 // Int1D is somewhat expensive if indexes are set, because it needs to convert
 // the flat index back into a full n-dimensional index and then use that api.
 func (rw *Rows) Int1D(i int) int {
-        <span class="cov0" title="0">if rw.Indexes == nil </span>{
+        <span class="cov8" title="1">if rw.Indexes == nil </span>{
                 <span class="cov0" title="0">return rw.Tensor.Int1D(i)
 </span>        }
-        <span class="cov0" title="0">return rw.Int(rw.Tensor.Shape().IndexFrom1D(i)...)</span>
+        <span class="cov8" title="1">return rw.Int(rw.Tensor.Shape().IndexFrom1D(i)...)</span>
 }
 
 // SetInt1D is somewhat expensive if indexes are set, because it needs to convert
 // the flat index back into a full n-dimensional index and then use that api.
 func (rw *Rows) SetInt1D(val int, i int) {
-        <span class="cov0" title="0">if rw.Indexes == nil </span>{
+        <span class="cov8" title="1">if rw.Indexes == nil </span>{
                 <span class="cov0" title="0">rw.Tensor.SetInt1D(val, i)
                 return
 </span>        }
-        <span class="cov0" title="0">rw.SetInt(val, rw.Tensor.Shape().IndexFrom1D(i)...)</span>
+        <span class="cov8" title="1">rw.SetInt(val, rw.Tensor.Shape().IndexFrom1D(i)...)</span>
 }
 
 ///////  SubSpaces
@@ -67396,7 +67498,7 @@ func (sl *Sliced) SetTensor(tsr Tensor) {
 func (sl *Sliced) SourceIndex(dim, idx int) int {
         <span class="cov8" title="1">ix := sl.Indexes[dim]
         if ix == nil </span>{
-                <span class="cov0" title="0">return idx
+                <span class="cov8" title="1">return idx
 </span>        }
         <span class="cov8" title="1">return ix[idx]</span>
 }
@@ -67414,10 +67516,32 @@ func (sl *Sliced) SourceIndexes(i ...int) []int {
 // SourceIndexesFrom1D returns the n-dimensional indexes into source tensor
 // based on the given 1D index based on the Sliced view shape.
 func (sl *Sliced) SourceIndexesFrom1D(oned int) []int {
-        <span class="cov8" title="1">sh := sl.Shape()
+        <span class="cov0" title="0">sh := sl.Shape()
         oix := sh.IndexFrom1D(oned) // full indexes in our coords
         return sl.SourceIndexes(oix...)
 </span>}
+
+// source1D returns the 1D (row-major) index into the source tensor
+// for the given 1D index based on the Sliced view shape, for use with the
+// source 1D accessors. Unlike [Sliced.SourceIndexesFrom1D], it does not
+// allocate, which matters a lot for per-element access (e.g., Float1D).
+// A negative index counts from the end (-1 = last).
+func (sl *Sliced) source1D(oned int) int {
+        <span class="cov8" title="1">if oned &lt; 0 </span>{
+                <span class="cov8" title="1">oned += sl.Len()
+</span>        }
+        <span class="cov8" title="1">src, stride := 0, 1
+        for d := sl.Tensor.NumDims() - 1; d &gt;= 0; d-- </span>{
+                <span class="cov8" title="1">vs := sl.DimSize(d)
+                if vs == 0 </span>{
+                        <span class="cov0" title="0">break</span>
+                }
+                <span class="cov8" title="1">src += sl.SourceIndex(d, oned%vs) * stride
+                oned /= vs
+                stride *= sl.Tensor.DimSize(d)</span>
+        }
+        <span class="cov8" title="1">return src</span>
+}
 
 // ValidIndexes ensures that [Sliced.Indexes] are valid,
 // removing any out-of-range values and setting the view to nil (full sequential)
@@ -67474,8 +67598,19 @@ func (sl *Sliced) Metadata() *metadata.Data { <span class="cov8" title="1">retur
 func (sl *Sliced) IsString() bool           { <span class="cov8" title="1">return sl.Tensor.IsString() }</span>
 func (sl *Sliced) DataType() reflect.Kind   { <span class="cov8" title="1">return sl.Tensor.DataType() }</span>
 func (sl *Sliced) Shape() *Shape            { <span class="cov8" title="1">return NewShape(sl.ShapeSizes()...) }</span>
-func (sl *Sliced) Len() int                 { <span class="cov8" title="1">return sl.Shape().Len() }</span>
-func (sl *Sliced) NumDims() int             { <span class="cov8" title="1">return sl.Tensor.NumDims() }</span>
+func (sl *Sliced) Len() int {
+        <span class="cov8" title="1">nd := sl.Tensor.NumDims()
+        if nd == 0 </span>{
+                <span class="cov0" title="0">return 0
+</span>        }
+        <span class="cov8" title="1">ln := 1
+        for d := range nd </span>{
+                <span class="cov8" title="1">ln *= sl.DimSize(d)
+</span>        }
+        <span class="cov8" title="1">return ln</span>
+}
+
+func (sl *Sliced) NumDims() int { <span class="cov8" title="1">return sl.Tensor.NumDims() }</span>
 
 // For each dimension, we return the effective shape sizes using
 // the current number of indexes per dimension.
@@ -67498,7 +67633,7 @@ func (sl *Sliced) DimSize(dim int) int {
         <span class="cov8" title="1">if sl.Indexes[dim] != nil </span>{
                 <span class="cov8" title="1">return len(sl.Indexes[dim])
 </span>        }
-        <span class="cov0" title="0">return sl.Tensor.DimSize(dim)</span>
+        <span class="cov8" title="1">return sl.Tensor.DimSize(dim)</span>
 }
 
 // AsValues returns a copy of this tensor as raw [Values].
@@ -67532,7 +67667,7 @@ func (sl *Sliced) AsValues() Values {
 // Float returns the value of given index as a float64.
 // The indexes are indirected through the [Sliced.Indexes].
 func (sl *Sliced) Float(i ...int) float64 {
-        <span class="cov0" title="0">return sl.Tensor.Float(sl.SourceIndexes(i...)...)
+        <span class="cov8" title="1">return sl.Tensor.Float(sl.SourceIndexes(i...)...)
 </span>}
 
 // SetFloat sets the value of given index as a float64
@@ -67541,16 +67676,16 @@ func (sl *Sliced) SetFloat(val float64, i ...int) {
         <span class="cov0" title="0">sl.Tensor.SetFloat(val, sl.SourceIndexes(i...)...)
 </span>}
 
-// Float1D is somewhat expensive if indexes are set, because it needs to convert
-// the flat index back into a full n-dimensional index and then use that api.
+// Float1D returns the value at given 1D index of the Sliced view,
+// using the source tensor 1D index computed without allocation.
 func (sl *Sliced) Float1D(i int) float64 {
-        <span class="cov8" title="1">return sl.Tensor.Float(sl.SourceIndexesFrom1D(i)...)
+        <span class="cov8" title="1">return sl.Tensor.Float1D(sl.source1D(i))
 </span>}
 
 // SetFloat1D is somewhat expensive if indexes are set, because it needs to convert
 // the flat index back into a full n-dimensional index and then use that api.
 func (sl *Sliced) SetFloat1D(val float64, i int) {
-        <span class="cov0" title="0">sl.Tensor.SetFloat(val, sl.SourceIndexesFrom1D(i)...)
+        <span class="cov8" title="1">sl.Tensor.SetFloat1D(val, sl.source1D(i))
 </span>}
 
 ////////  Strings
@@ -67558,7 +67693,7 @@ func (sl *Sliced) SetFloat1D(val float64, i int) {
 // StringValue returns the value of given index as a string.
 // The indexes are indirected through the [Sliced.Indexes].
 func (sl *Sliced) StringValue(i ...int) string {
-        <span class="cov0" title="0">return sl.Tensor.StringValue(sl.SourceIndexes(i...)...)
+        <span class="cov8" title="1">return sl.Tensor.StringValue(sl.SourceIndexes(i...)...)
 </span>}
 
 // SetString sets the value of given index as a string
@@ -67570,13 +67705,13 @@ func (sl *Sliced) SetString(val string, i ...int) {
 // String1D is somewhat expensive if indexes are set, because it needs to convert
 // the flat index back into a full n-dimensional index and then use that api.
 func (sl *Sliced) String1D(i int) string {
-        <span class="cov0" title="0">return sl.Tensor.StringValue(sl.SourceIndexesFrom1D(i)...)
+        <span class="cov8" title="1">return sl.Tensor.String1D(sl.source1D(i))
 </span>}
 
 // SetString1D is somewhat expensive if indexes are set, because it needs to convert
 // the flat index back into a full n-dimensional index and then use that api.
 func (sl *Sliced) SetString1D(val string, i int) {
-        <span class="cov0" title="0">sl.Tensor.SetString(val, sl.SourceIndexesFrom1D(i)...)
+        <span class="cov8" title="1">sl.Tensor.SetString1D(val, sl.source1D(i))
 </span>}
 
 ////////  Ints
@@ -67584,7 +67719,7 @@ func (sl *Sliced) SetString1D(val string, i int) {
 // Int returns the value of given index as an int.
 // The indexes are indirected through the [Sliced.Indexes].
 func (sl *Sliced) Int(i ...int) int {
-        <span class="cov0" title="0">return sl.Tensor.Int(sl.SourceIndexes(i...)...)
+        <span class="cov8" title="1">return sl.Tensor.Int(sl.SourceIndexes(i...)...)
 </span>}
 
 // SetInt sets the value of given index as an int
@@ -67596,13 +67731,13 @@ func (sl *Sliced) SetInt(val int, i ...int) {
 // Int1D is somewhat expensive if indexes are set, because it needs to convert
 // the flat index back into a full n-dimensional index and then use that api.
 func (sl *Sliced) Int1D(i int) int {
-        <span class="cov0" title="0">return sl.Tensor.Int(sl.SourceIndexesFrom1D(i)...)
+        <span class="cov8" title="1">return sl.Tensor.Int1D(sl.source1D(i))
 </span>}
 
 // SetInt1D is somewhat expensive if indexes are set, because it needs to convert
 // the flat index back into a full n-dimensional index and then use that api.
 func (sl *Sliced) SetInt1D(val int, i int) {
-        <span class="cov0" title="0">sl.Tensor.SetInt(val, sl.SourceIndexesFrom1D(i)...)
+        <span class="cov8" title="1">sl.Tensor.SetInt1D(val, sl.source1D(i))
 </span>}
 
 // Permuted sets indexes in given dimension to a permuted order.
@@ -72324,17 +72459,17 @@ func (d *Node) CopyFromValue(frd *Node) {
 // Clone returns a copy of this node, recursively cloning directory nodes
 // if it is a directory.
 func (nd *Node) Clone() *Node {
-        <span class="cov0" title="0">if !nd.IsDir() </span>{
-                <span class="cov0" title="0">cp, _ := newNode(nil, nd.name)
+        <span class="cov8" title="1">if !nd.IsDir() </span>{
+                <span class="cov8" title="1">cp, _ := newNode(nil, nd.name)
                 cp.Tensor = tensor.Clone(nd.Tensor)
                 return cp
 </span>        }
-        <span class="cov0" title="0">nodes, _ := nd.Nodes()
+        <span class="cov8" title="1">nodes, _ := nd.Nodes()
         cp, _ := NewDir(nd.name)
         for _, it := range nodes </span>{
-                <span class="cov0" title="0">cp.Add(it.Clone())
+                <span class="cov8" title="1">cp.Add(it.Clone())
 </span>        }
-        <span class="cov0" title="0">return cp</span>
+        <span class="cov8" title="1">return cp</span>
 }
 
 // Copy copies node(s) from given paths to given path or directory.
@@ -72437,7 +72572,7 @@ func NewDir(name string, parent ...*Node) (*Node, error) {
                 <span class="cov8" title="1">par = parent[0]
 </span>        }
         <span class="cov8" title="1">dir, err := newNode(par, name)
-        if dir != nil &amp;&amp; dir.nodes == nil </span>{
+        if dir != nil &amp;&amp; dir.nodes == nil &amp;&amp; err == nil </span>{ // (not an existing value)
                 <span class="cov8" title="1">dir.nodes = &amp;Nodes{}
 </span>        }
         <span class="cov8" title="1">return dir, err</span>
@@ -72683,7 +72818,7 @@ func (dir *Node) DirAtPath(dirPath string) (*Node, error) {
         dirPath = path.Clean(dirPath)
         sdf, err := dir.Sub(dirPath) // this ensures that dir is a dir
         if err != nil </span>{
-                <span class="cov0" title="0">return nil, err
+                <span class="cov8" title="1">return nil, err
 </span>        }
         <span class="cov8" title="1">return sdf.(*Node), nil</span>
 }
@@ -72699,7 +72834,7 @@ func (dir *Node) NodeAtPath(name string) (*Node, error) {
         <span class="cov8" title="1">dirPath, file := path.Split(name)
         sd, err := dir.DirAtPath(dirPath)
         if err != nil </span>{
-                <span class="cov0" title="0">return nil, err
+                <span class="cov8" title="1">return nil, err
 </span>        }
         <span class="cov8" title="1">nd, ok := sd.nodes.AtTry(file)
         if !ok </span>{
@@ -72756,19 +72891,20 @@ func (dir *Node) mustDir(op, path string) error {
         <span class="cov8" title="1">return nil</span>
 }
 
-// Add adds an node to this directory data node.
+// Add adds an node to this directory data node, which becomes its Parent.
 // The only errors are if this node is not a directory,
 // or the name already exists, in which case an [fs.ErrExist] is returned.
 // Names must be unique within a directory.
 func (dir *Node) Add(it *Node) error {
-        <span class="cov0" title="0">if err := dir.mustDir("Add", it.name); err != nil </span>{
+        <span class="cov8" title="1">if err := dir.mustDir("Add", it.name); err != nil </span>{
                 <span class="cov0" title="0">return err
 </span>        }
-        <span class="cov0" title="0">err := dir.nodes.Add(it.name, it)
+        <span class="cov8" title="1">err := dir.nodes.Add(it.name, it)
         if err != nil </span>{
                 <span class="cov0" title="0">return fs.ErrExist
 </span>        }
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">it.Parent = dir
+        return nil</span>
 }
 </pre>
 		
@@ -72916,7 +73052,7 @@ func (nd *Node) Sub(dir string) (fs.FS, error) {
                 }
                 <span class="cov8" title="1">sd, ok := cur.nodes.AtTry(root)
                 if !ok </span>{
-                        <span class="cov0" title="0">return nil, &amp;fs.PathError{Op: "Sub", Path: dir, Err: errors.New("directory not found")}
+                        <span class="cov8" title="1">return nil, &amp;fs.PathError{Op: "Sub", Path: dir, Err: errors.New("directory not found")}
 </span>                }
                 <span class="cov8" title="1">if !sd.IsDir() </span>{
                         <span class="cov0" title="0">return nil, &amp;fs.PathError{Op: "Sub", Path: dir, Err: errors.New("is not a directory")}
@@ -73660,7 +73796,173 @@ func Untar(r io.Reader, dir *Node, gz bool) error {
 }
 </pre>
 		
-		<pre class="file" id="file308" style="display: none">// Copyright (c) 2024, Cogent Core. All rights reserved.
+		<pre class="file" id="file308" style="display: none">// Copyright (c) 2026, Cogent Core. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package tensorfs
+
+import (
+        "errors"
+        "io/fs"
+        "path"
+        "strings"
+)
+
+// write.go has the operations that change the filesystem by paths, as the
+// hackpadfs interfaces of those operations (MkdirAllFS, RenameFS,
+// RemoveAllFS) and filetree.CopyFS, so that its files can be changed in a
+// file tree: made, renamed (moved), removed, and copied.
+
+// pathNames returns the names of the nodes of the given path within this
+// directory, without that of this directory itself, if it starts with it
+// (as the paths of a file tree of it do), or ".".
+func (dir *Node) pathNames(p string) []string {
+        <span class="cov8" title="1">p = path.Clean(p)
+        if p == "." || p == "/" </span>{
+                <span class="cov8" title="1">return nil
+</span>        }
+        <span class="cov8" title="1">names := strings.Split(strings.TrimPrefix(p, "/"), "/")
+        if names[0] == "." || (names[0] == dir.name &amp;&amp; dir.nodes.At(dir.name) == nil) </span>{
+                <span class="cov8" title="1">names = names[1:]
+</span>        }
+        <span class="cov8" title="1">return names</span>
+}
+
+// parentAt returns the directory of the given path within this directory,
+// which must exist, and the name of the node in it.
+func (dir *Node) parentAt(op, p string) (*Node, string, error) {
+        <span class="cov8" title="1">names := dir.pathNames(p)
+        if len(names) == 0 </span>{
+                <span class="cov0" title="0">return nil, "", &amp;fs.PathError{Op: op, Path: p, Err: errors.New("cannot change the root directory")}
+</span>        }
+        <span class="cov8" title="1">cur := dir
+        for _, nm := range names[:len(names)-1] </span>{
+                <span class="cov8" title="1">nd, ok := cur.nodes.AtTry(nm)
+                if !ok </span>{
+                        <span class="cov0" title="0">return nil, "", &amp;fs.PathError{Op: op, Path: p, Err: fs.ErrNotExist}
+</span>                }
+                <span class="cov8" title="1">if !nd.IsDir() </span>{
+                        <span class="cov0" title="0">return nil, "", &amp;fs.PathError{Op: op, Path: p, Err: errors.New("not a directory: " + nm)}
+</span>                }
+                <span class="cov8" title="1">cur = nd</span>
+        }
+        <span class="cov8" title="1">return cur, names[len(names)-1], nil</span>
+}
+
+// nodeAt returns the node of the given path within this directory, which
+// is the directory itself for "." or its own name.
+func (dir *Node) nodeAt(op, p string) (*Node, error) {
+        <span class="cov8" title="1">if len(dir.pathNames(p)) == 0 </span>{
+                <span class="cov8" title="1">return dir, nil
+</span>        }
+        <span class="cov8" title="1">pd, name, err := dir.parentAt(op, p)
+        if err != nil </span>{
+                <span class="cov0" title="0">return nil, err
+</span>        }
+        <span class="cov8" title="1">nd, ok := pd.nodes.AtTry(name)
+        if !ok </span>{
+                <span class="cov8" title="1">return nil, &amp;fs.PathError{Op: op, Path: p, Err: fs.ErrNotExist}
+</span>        }
+        <span class="cov8" title="1">return nd, nil</span>
+}
+
+// MkdirAll makes the directory at the given path within this directory,
+// with any of its parent directories that do not exist yet. The
+// permissions are not used.
+func (dir *Node) MkdirAll(p string, perm fs.FileMode) error {
+        <span class="cov8" title="1">if err := dir.mustDir("MkdirAll", p); err != nil </span>{
+                <span class="cov0" title="0">return err
+</span>        }
+        <span class="cov8" title="1">cur := dir
+        for _, nm := range dir.pathNames(p) </span>{
+                <span class="cov8" title="1">if nd, ok := cur.nodes.AtTry(nm); ok </span>{
+                        <span class="cov8" title="1">if !nd.IsDir() </span>{
+                                <span class="cov8" title="1">return &amp;fs.PathError{Op: "MkdirAll", Path: p, Err: errors.New("not a directory: " + nm)}
+</span>                        }
+                        <span class="cov8" title="1">cur = nd
+                        continue</span>
+                }
+                <span class="cov8" title="1">nd, err := NewDir(nm, cur)
+                if err != nil </span>{
+                        <span class="cov0" title="0">return err
+</span>                }
+                <span class="cov8" title="1">cur = nd</span>
+        }
+        <span class="cov8" title="1">return nil</span>
+}
+
+// Rename renames (moves) the node at the old path within this directory
+// to the new path, which does not exist, keeping its time (and so its
+// order in the directory by time).
+func (dir *Node) Rename(oldpath, newpath string) error {
+        <span class="cov8" title="1">nd, err := dir.nodeAt("Rename", oldpath)
+        if err != nil </span>{
+                <span class="cov0" title="0">return err
+</span>        }
+        <span class="cov8" title="1">if nd == dir </span>{
+                <span class="cov8" title="1">return &amp;fs.PathError{Op: "Rename", Path: oldpath, Err: errors.New("cannot rename the root directory")}
+</span>        }
+        <span class="cov8" title="1">pd, name, err := dir.parentAt("Rename", newpath)
+        if err != nil </span>{
+                <span class="cov0" title="0">return err
+</span>        }
+        <span class="cov8" title="1">if _, ok := pd.nodes.AtTry(name); ok </span>{
+                <span class="cov8" title="1">return &amp;fs.PathError{Op: "Rename", Path: newpath, Err: fs.ErrExist}
+</span>        }
+        <span class="cov8" title="1">for d := pd; d != nil; d = d.Parent </span>{
+                <span class="cov8" title="1">if d == nd </span>{
+                        <span class="cov8" title="1">return &amp;fs.PathError{Op: "Rename", Path: newpath, Err: errors.New("cannot move a directory into itself")}
+</span>                }
+        }
+        <span class="cov8" title="1">nd.Parent.nodes.DeleteByKey(nd.name)
+        nd.name = name
+        return pd.Add(nd)</span>
+}
+
+// RemoveAll removes the node at the given path within this directory,
+// with all that it contains, if it exists.
+func (dir *Node) RemoveAll(p string) error {
+        <span class="cov8" title="1">nd, err := dir.nodeAt("RemoveAll", p)
+        if errors.Is(err, fs.ErrNotExist) </span>{
+                <span class="cov8" title="1">return nil
+</span>        }
+        <span class="cov8" title="1">if err != nil </span>{
+                <span class="cov0" title="0">return err
+</span>        }
+        <span class="cov8" title="1">if nd == dir </span>{
+                <span class="cov8" title="1">return &amp;fs.PathError{Op: "RemoveAll", Path: p, Err: errors.New("cannot remove the root directory")}
+</span>        }
+        <span class="cov8" title="1">nd.Parent.nodes.DeleteByKey(nd.name)
+        nd.Parent = nil
+        return nil</span>
+}
+
+// CopyPath copies the node at the source path within this directory to
+// the destination path, as a clone (see [Node.Clone]), replacing anything
+// there, which is newer than the other nodes of its directory.
+func (dir *Node) CopyPath(dst, src string) error {
+        <span class="cov8" title="1">nd, err := dir.nodeAt("CopyPath", src)
+        if err != nil </span>{
+                <span class="cov0" title="0">return err
+</span>        }
+        <span class="cov8" title="1">pd, name, err := dir.parentAt("CopyPath", dst)
+        if err != nil </span>{
+                <span class="cov0" title="0">return err
+</span>        }
+        <span class="cov8" title="1">for d := pd; d != nil; d = d.Parent </span>{
+                <span class="cov8" title="1">if d == nd </span>{
+                        <span class="cov8" title="1">return &amp;fs.PathError{Op: "CopyPath", Path: dst, Err: errors.New("cannot copy a directory into itself")}
+</span>                }
+        }
+        <span class="cov8" title="1">cp := nd.Clone()
+        cp.name = name
+        pd.nodes.DeleteByKey(name)
+        return pd.Add(cp)</span>
+}
+</pre>
+		
+		<pre class="file" id="file309" style="display: none">// Copyright (c) 2024, Cogent Core. All rights reserved.
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
