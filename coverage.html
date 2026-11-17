@@ -223,7 +223,7 @@
 				
 				<option value="file83">cogentcore.org/lab/goal/transpile/paths.go (89.7%)</option>
 				
-				<option value="file84">cogentcore.org/lab/goal/transpile/state.go (87.5%)</option>
+				<option value="file84">cogentcore.org/lab/goal/transpile/state.go (89.6%)</option>
 				
 				<option value="file85">cogentcore.org/lab/goal/transpile/tensorfs.go (100.0%)</option>
 				
@@ -16762,9 +16762,12 @@ func (gc *GoCode) ToGoal(pos textpos.Pos) (textpos.Pos, bool) {
         if c == 0 </span>{
                 <span class="cov8" title="1">return textpos.Pos{Line: ln}, true
 </span>        }
-        // at the offset of the position in the Go code of its token
+        // at the offset of the position in the Go code of its token, which
+        // starts after any space before it: a space can have the column of
+        // the token after it, as before a type, which put the tokens of the
+        // type one character after their source (as semantic tokens)
         <span class="cov8" title="1">i0 := i
-        for i0 &gt; 0 &amp;&amp; sl.Cols[i0-1] == c </span>{
+        for i0 &gt; 0 &amp;&amp; sl.Cols[i0-1] == c &amp;&amp; gtxt[i0-1] != ' ' </span>{
                 <span class="cov8" title="1">i0--
 </span>        }
         <span class="cov8" title="1">b := min(int(c)-1+i-i0, len(sl.Src))
@@ -22213,7 +22216,7 @@ func (st *State) TranspileCode(code string) {
                         st.ParenDepth--
 </span>                }
                 <span class="cov8" title="1">if hasDecl &amp;&amp; st.DeclDepth == 0 </span>{ // break at decl
-                        <span class="cov0" title="0">st.AddChunk()
+                        <span class="cov8" title="1">st.AddChunk()
 </span>                }
         }
 }
@@ -22358,7 +22361,7 @@ func (st *State) AddError(err error) error {
 func (st *State) lineNumber() int {
         <span class="cov8" title="1">n := len(st.SourceLines) + 1
         for _, ch := range st.ChunkSources </span>{
-                <span class="cov0" title="0">n += len(ch)
+                <span class="cov8" title="1">n += len(ch)
 </span>        }
         <span class="cov8" title="1">return n</span>
 }
