@@ -177,7 +177,7 @@
 				
 				<option value="file60">cogentcore.org/lab/goal/exec.go (53.3%)</option>
 				
-				<option value="file61">cogentcore.org/lab/goal/goal.go (86.6%)</option>
+				<option value="file61">cogentcore.org/lab/goal/goal.go (85.2%)</option>
 				
 				<option value="file62">cogentcore.org/lab/goal/goalfmt/goalfmt.go (85.9%)</option>
 				
@@ -13502,7 +13502,7 @@ func (gl *Goal) DeleteAllJobs() {
         defer gl.jobsMu.Unlock()
         n := len(gl.Jobs)
         for i := n - 1; i &gt;= 0; i-- </span>{
-                <span class="cov8" title="1">jb := gl.Jobs.Pop()
+                <span class="cov0" title="0">jb := gl.Jobs.Pop()
                 jb.PopToStart()
 </span>        }
         <span class="cov8" title="1">if gl.pipeIn != nil </span>{
