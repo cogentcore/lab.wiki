@@ -151,9 +151,9 @@
 				
 				<option value="file47">cogentcore.org/lab/examples/simmer/project.go (74.8%)</option>
 				
-				<option value="file48">cogentcore.org/lab/examples/simmer/results.go (11.1%)</option>
+				<option value="file48">cogentcore.org/lab/examples/simmer/results.go (37.0%)</option>
 				
-				<option value="file49">cogentcore.org/lab/examples/simmer/simmer.go (77.4%)</option>
+				<option value="file49">cogentcore.org/lab/examples/simmer/simmer.go (77.8%)</option>
 				
 				<option value="file50">cogentcore.org/lab/examples/simmer/slurm.go (4.1%)</option>
 				
@@ -493,7 +493,7 @@
 				
 				<option value="file218">cogentcore.org/lab/plot/style.go (100.0%)</option>
 				
-				<option value="file219">cogentcore.org/lab/plot/table.go (94.4%)</option>
+				<option value="file219">cogentcore.org/lab/plot/table.go (95.0%)</option>
 				
 				<option value="file220">cogentcore.org/lab/plot/text.go (93.3%)</option>
 				
@@ -507,7 +507,7 @@
 				
 				<option value="file225">cogentcore.org/lab/plotcore/cluster.go (100.0%)</option>
 				
-				<option value="file226">cogentcore.org/lab/plotcore/editor.go (94.0%)</option>
+				<option value="file226">cogentcore.org/lab/plotcore/editor.go (94.6%)</option>
 				
 				<option value="file227">cogentcore.org/lab/plotcore/plot.go (94.4%)</option>
 				
@@ -10039,6 +10039,7 @@ import (
         "maps"
         "path/filepath"
         "reflect"
+        "slices"
         "strings"
 
         "cogentcore.org/core/base/fsx"
@@ -10190,52 +10191,69 @@ func (sr *Simmer) Plot() { //types:add
 }
 
 // PlotMean concatenates selected Results data files and generates a plot
-// of the resulting data, computing the mean over the values in
-// [Project.GroupColumns] to group values (e.g., across Epochs).
-func (sr *Simmer) PlotMean() { //types:add
-        <span class="cov0" title="0">ts := sr.Tabs.AsLab()
+// of the resulting data, computing the mean over the values in the
+// given group columns to group values (e.g., across Epochs). Different
+// result files need different group columns: the columns are saved in
+// [Project.GroupColumns], which is the default for the next time.
+func (sr *Simmer) PlotMean(groupColumns []string) { //types:add
+        <span class="cov8" title="1">ts := sr.Tabs.AsLab()
         tv := sr.ResultsTableView
         if tv == nil </span>{
                 <span class="cov0" title="0">core.MessageSnackbar(sr, "PlotMean: no results available to plot")
                 return
 </span>        }
-        <span class="cov0" title="0">jis := tv.SelectedIndexesList(false)
+        <span class="cov8" title="1">jis := tv.SelectedIndexesList(false)
         if len(jis) == 0 </span>{
                 <span class="cov0" title="0">core.MessageSnackbar(sr, "PlotMean: No Results rows selected")
                 return
 </span>        }
-        <span class="cov0" title="0">nc := len(sr.Project.GroupColumns)
-        rdir := "Stats/" + sr.Project.GroupColumns[nc-1] // results dir
+        <span class="cov8" title="1">nc := len(groupColumns)
+        if nc == 0 </span>{
+                <span class="cov0" title="0">core.MessageSnackbar(sr, "PlotMean: no group columns given")
+                return
+</span>        }
+        <span class="cov8" title="1">for _, i := range jis </span>{
+                <span class="cov8" title="1">rdt := sr.ResultsList[i].Table
+                for _, gc := range groupColumns </span>{
+                        <span class="cov8" title="1">if rdt.Column(gc) == nil </span>{
+                                <span class="cov8" title="1">core.MessageSnackbar(sr, fmt.Sprintf("PlotMean: group column %q not found in %s", gc, sr.ResultsList[i].Path))
+                                return
+</span>                        }
+                }
+        }
+        <span class="cov8" title="1">sr.Project.GroupColumns = slices.Clone(groupColumns)
+        sr.SaveProject()
+        rdir := "Stats/" + groupColumns[nc-1] // results dir
         var AggTable *table.Table
         for _, i := range jis </span>{
-                <span class="cov0" title="0">res := sr.ResultsList[i]
+                <span class="cov8" title="1">res := sr.ResultsList[i]
                 jid := res.JobID
                 label := res.Label
                 dir, _ := tensorfs.NewDir("root")
                 rdt := res.Table
-                stats.TableGroups(dir, rdt, sr.Project.GroupColumns...)
+                stats.TableGroups(dir, rdt, groupColumns...)
                 var fcols []string
                 for ci, cl := range rdt.Columns.Values </span>{
-                        <span class="cov0" title="0">if cl.DataType() != reflect.Float32 &amp;&amp; cl.DataType() != reflect.Float64 </span>{
-                                <span class="cov0" title="0">continue</span>
+                        <span class="cov8" title="1">if cl.DataType() != reflect.Float32 &amp;&amp; cl.DataType() != reflect.Float64 </span>{
+                                <span class="cov8" title="1">continue</span>
                         }
-                        <span class="cov0" title="0">fcols = append(fcols, rdt.Columns.Keys[ci])</span>
+                        <span class="cov8" title="1">fcols = append(fcols, rdt.Columns.Keys[ci])</span>
                 }
-                <span class="cov0" title="0">stats.TableGroupStats(dir, stats.StatMean, rdt, fcols...)
+                <span class="cov8" title="1">stats.TableGroupStats(dir, stats.StatMean, rdt, fcols...)
                 edir := dir.Dir(rdir)
                 sdt := stats.GroupStatsDirTable(edir)
                 dt := sdt.InsertKeyColumns("JobID", jid, "JobLabel", label) // this clones the table
                 if AggTable == nil </span>{
-                        <span class="cov0" title="0">AggTable = dt
+                        <span class="cov8" title="1">AggTable = dt
                         plot.SetFirstStyler(dt.Columns.Values[0], func(s *plot.Style) </span>{
-                                <span class="cov0" title="0">s.Role = plot.Split
+                                <span class="cov8" title="1">s.Role = plot.Split
                                 s.On = true
 </span>                        })
                 } else {
                         <span class="cov0" title="0">AggTable.AppendRows(dt)
 </span>                }
         }
-        <span class="cov0" title="0">ts.PlotTable("Plot", AggTable)</span>
+        <span class="cov8" title="1">ts.PlotTable("Plot", AggTable)</span>
 }
 
 func (sr *Simmer) styleResults() {
@@ -10278,6 +10296,7 @@ import (
         "os"
         "path/filepath"
         "reflect"
+        "slices"
         "time"
 
         "cogentcore.org/core/base/errors"
@@ -10553,7 +10572,10 @@ func (sr *Simmer) MakeToolbar(p *tree.Plan) {
 </span>        })
         <span class="cov8" title="1">tree.Add(p, func(w *core.FuncButton) </span>{
                 <span class="cov8" title="1">w.SetFunc(sr.PlotMean).SetIcon(icons.ShowChart)
-</span>        })
+                w.OnFirst(events.Click, func(e events.Event) </span>{
+                        <span class="cov8" title="1">w.Args[0].SetValue(slices.Clone(sr.Project.GroupColumns)) // prompt with the saved columns
+</span>                })
+        })
         <span class="cov8" title="1">tree.Add(p, func(w *core.FuncButton) </span>{
                 <span class="cov8" title="1">w.SetFunc(sr.Cancel).SetIcon(icons.Refresh)
 </span>        })
@@ -11148,7 +11170,7 @@ var _ = types.AddType(&amp;types.Type{Name: "main.Project", IDName: "project", D
 
 var _ = types.AddType(&amp;types.Type{Name: "main.Result", IDName: "result", Doc: "Result has info for one loaded result, as a table.Table", Fields: []types.Field{{Name: "JobID", Doc: "job id for results"}, {Name: "Label", Doc: "short label used as a legend in the plot"}, {Name: "Message", Doc: "description of job"}, {Name: "Args", Doc: "args used in running job"}, {Name: "Path", Doc: "path to data"}, {Name: "Table", Doc: "result data"}}})
 
-var _ = types.AddType(&amp;types.Type{Name: "main.Simmer", IDName: "simmer", Doc: "Simmer manages the running and data analysis of results from simulations\nthat are run on remote server(s), within a Cogent Lab browser environment,\nwith the files as the left panel, and the Tabber as the right panel,\nwith the terminal running the goal shell below it.", Methods: []types.Method{{Name: "FetchJobBare", Doc: "FetchJobBare downloads results files from bare metal server.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"jid", "force"}}, {Name: "Jobs", Doc: "Jobs updates the Jobs tab with a Table showing all the Jobs\nwith their meta data. Uses the dbmeta.toml data compiled from\nthe Status function.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "UpdateSims", Doc: "Jobs updates the Jobs tab with a Table showing all the Jobs\nwith their meta data. Uses the dbmeta.toml data compiled from\nthe Status function.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Queue", Doc: "Queue runs a queue query command on the server and shows the results.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Status", Doc: "Status gets updated job.* files from the server for any job that\ndoesn't have a Finalized or Fetched status.  It updates the\nstatus based on the server job status query, assigning a\nstatus of Finalized if job is done.  Updates the dbmeta.toml\ndata based on current job data.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Fetch", Doc: "Fetch retrieves all the .tsv data files from the server\nfor any jobs not already marked as Fetched.\nOperates on the jobs selected in the Jobs table,\nor on all jobs if none selected.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Cancel", Doc: "Cancel cancels the jobs selected in the Jobs table,\nwith a confirmation prompt.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Delete", Doc: "Delete deletes the selected Jobs, with a confirmation prompt.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Archive", Doc: "Archive moves the selected Jobs to the Archive directory,\nlocally, and deletes them from the server,\nfor results that are useful but not immediately relevant.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Recover", Doc: "Recover recovers the jobs selected in the Jobs table,\nwith a confirmation prompt.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "OpenProject", Doc: "OpenProject opens the simulation project of the given simmer.json file,\nor of the directory with it, which can be given by any file in it, as\nfor a project that does not have that file yet (see [Simmer.openProject]).\nIf a project is already open, the project is opened in a new simmer app,\nas each app has one project.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"path"}}, {Name: "EditProject", Doc: "EditProject edits the settings of the project, saving them.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "NewProject", Doc: "NewProject makes a new simulation project for the simulation in the\ngiven directory, named as the directory, and opens it: it makes the\n~/simdata/&lt;name&gt;/&lt;user&gt; directory for its data, with a labscripts\ndirectory for its scripts, and a simdata symbolic link to it in the\nsimulation directory, with a simmer.json file for its settings.\nThe parts that exist already are kept.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"dir"}}, {Name: "Results", Doc: "Results loads specific .tsv data files from the jobs selected\nin the Jobs table, into the Results table.  There are often\nmultiple result files per job, so this step is necessary to\nchoose which such files to select for plotting.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Diff", Doc: "Diff shows the differences between two selected jobs, or if only\none job is selected, between that job and the current source directory.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Plot", Doc: "Plot concatenates selected Results data files and generates a plot\nof the resulting data.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "PlotMean", Doc: "PlotMean concatenates selected Results data files and generates a plot\nof the resulting data, computing the mean over the values in\n[Project.GroupColumns] to group values (e.g., across Epochs).", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Reset", Doc: "Reset resets the Results table", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Submit", Doc: "Submit submits a job on the server.\nCreates a new job dir based on incrementing counter,\nsynchronizing the job files. The parameters start from those of\nthe last job, and are saved in the project.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "ParamSearch", Doc: "ParamSearch runs parameter search jobs, one for each parameter.\nThe number of parameters is obtained by running the currently built\nsimulation executable locally with the -search-n argument, which\nreturns the total number of parameter searches to run.\nTHUS, YOU MUST BUILD THE LOCAL SIM WITH THE PARAM SEARCH CONFIGURED.\nThen, it launches that number of jobs with -search-at values from 1..n.\nThe jobs should write a job.label file for the searched parameter.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}}, Embeds: []types.Field{{Name: "Frame"}, {Name: "Browser"}}, Fields: []types.Field{{Name: "Project", Doc: "Project has the settings of the open simulation project,\nwhich are saved in its simmer.json file."}, {Name: "JobsTableView", Doc: "JobsTableView is the view of the jobs table."}, {Name: "JobsTable", Doc: "JobsTable is the jobs Table with one row per job."}, {Name: "ResultsTableView", Doc: "ResultsTableView has the results table."}, {Name: "ResultsList", Doc: "ResultsList is the list of result records."}, {Name: "BareMetal", Doc: "BareMetal RPC client."}, {Name: "BareMetalActive", Doc: "Status info from BareMetal"}, {Name: "BareMetalActiveTable"}, {Name: "lastConnect", Doc: "lastConnect is the time of the last try to connect to the server\n(see [Simmer.connectServer])."}}})
+var _ = types.AddType(&amp;types.Type{Name: "main.Simmer", IDName: "simmer", Doc: "Simmer manages the running and data analysis of results from simulations\nthat are run on remote server(s), within a Cogent Lab browser environment,\nwith the files as the left panel, and the Tabber as the right panel,\nwith the terminal running the goal shell below it.", Methods: []types.Method{{Name: "FetchJobBare", Doc: "FetchJobBare downloads results files from bare metal server.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"jid", "force"}}, {Name: "Jobs", Doc: "Jobs updates the Jobs tab with a Table showing all the Jobs\nwith their meta data. Uses the dbmeta.toml data compiled from\nthe Status function.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "UpdateSims", Doc: "Jobs updates the Jobs tab with a Table showing all the Jobs\nwith their meta data. Uses the dbmeta.toml data compiled from\nthe Status function.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Queue", Doc: "Queue runs a queue query command on the server and shows the results.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Status", Doc: "Status gets updated job.* files from the server for any job that\ndoesn't have a Finalized or Fetched status.  It updates the\nstatus based on the server job status query, assigning a\nstatus of Finalized if job is done.  Updates the dbmeta.toml\ndata based on current job data.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Fetch", Doc: "Fetch retrieves all the .tsv data files from the server\nfor any jobs not already marked as Fetched.\nOperates on the jobs selected in the Jobs table,\nor on all jobs if none selected.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Cancel", Doc: "Cancel cancels the jobs selected in the Jobs table,\nwith a confirmation prompt.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Delete", Doc: "Delete deletes the selected Jobs, with a confirmation prompt.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Archive", Doc: "Archive moves the selected Jobs to the Archive directory,\nlocally, and deletes them from the server,\nfor results that are useful but not immediately relevant.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Recover", Doc: "Recover recovers the jobs selected in the Jobs table,\nwith a confirmation prompt.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "OpenProject", Doc: "OpenProject opens the simulation project of the given simmer.json file,\nor of the directory with it, which can be given by any file in it, as\nfor a project that does not have that file yet (see [Simmer.openProject]).\nIf a project is already open, the project is opened in a new simmer app,\nas each app has one project.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"path"}}, {Name: "EditProject", Doc: "EditProject edits the settings of the project, saving them.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "NewProject", Doc: "NewProject makes a new simulation project for the simulation in the\ngiven directory, named as the directory, and opens it: it makes the\n~/simdata/&lt;name&gt;/&lt;user&gt; directory for its data, with a labscripts\ndirectory for its scripts, and a simdata symbolic link to it in the\nsimulation directory, with a simmer.json file for its settings.\nThe parts that exist already are kept.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"dir"}}, {Name: "Results", Doc: "Results loads specific .tsv data files from the jobs selected\nin the Jobs table, into the Results table.  There are often\nmultiple result files per job, so this step is necessary to\nchoose which such files to select for plotting.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Diff", Doc: "Diff shows the differences between two selected jobs, or if only\none job is selected, between that job and the current source directory.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Plot", Doc: "Plot concatenates selected Results data files and generates a plot\nof the resulting data.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "PlotMean", Doc: "PlotMean concatenates selected Results data files and generates a plot\nof the resulting data, computing the mean over the values in the\ngiven group columns to group values (e.g., across Epochs). Different\nresult files need different group columns: the columns are saved in\n[Project.GroupColumns], which is the default for the next time.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"groupColumns"}}, {Name: "Reset", Doc: "Reset resets the Results table", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "Submit", Doc: "Submit submits a job on the server.\nCreates a new job dir based on incrementing counter,\nsynchronizing the job files. The parameters start from those of\nthe last job, and are saved in the project.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}, {Name: "ParamSearch", Doc: "ParamSearch runs parameter search jobs, one for each parameter.\nThe number of parameters is obtained by running the currently built\nsimulation executable locally with the -search-n argument, which\nreturns the total number of parameter searches to run.\nTHUS, YOU MUST BUILD THE LOCAL SIM WITH THE PARAM SEARCH CONFIGURED.\nThen, it launches that number of jobs with -search-at values from 1..n.\nThe jobs should write a job.label file for the searched parameter.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}}}, Embeds: []types.Field{{Name: "Frame"}, {Name: "Browser"}}, Fields: []types.Field{{Name: "Project", Doc: "Project has the settings of the open simulation project,\nwhich are saved in its simmer.json file."}, {Name: "JobsTableView", Doc: "JobsTableView is the view of the jobs table."}, {Name: "JobsTable", Doc: "JobsTable is the jobs Table with one row per job."}, {Name: "ResultsTableView", Doc: "ResultsTableView has the results table."}, {Name: "ResultsList", Doc: "ResultsList is the list of result records."}, {Name: "BareMetal", Doc: "BareMetal RPC client."}, {Name: "BareMetalActive", Doc: "Status info from BareMetal"}, {Name: "BareMetalActiveTable"}, {Name: "lastConnect", Doc: "lastConnect is the time of the last try to connect to the server\n(see [Simmer.connectServer])."}}})
 
 // NewSimmer returns a new [Simmer] with the given optional parent:
 // Simmer manages the running and data analysis of results from simulations
@@ -51148,9 +51170,9 @@ type LineStyle struct { //types:add -setters
 
         // NegativeX specifies whether to draw lines that connect points with a negative
         // X-axis direction; otherwise there is a break in the line.
-        // default is false, so that repeated series of data across the X axis
-        // are plotted separately.
-        NegativeX bool
+        // Default uses the [PlotStyle.NegativeX] of the plot, which is off by default,
+        // so that repeated series of data across the X axis are plotted separately.
+        NegativeX DefaultOffOn
 
         // Step specifies how to step the line between points.
         Step StepKind
@@ -51160,6 +51182,16 @@ func (ls *LineStyle) Defaults() {
         <span class="cov8" title="1">ls.Color = colors.Scheme.OnSurface
         ls.Width.Pt(1)
 </span>}
+
+// NegativeXOn returns whether to draw lines that connect points with a
+// negative X-axis direction, from [LineStyle.NegativeX], or the
+// [PlotStyle.NegativeX] of the given plot style if it is Default.
+func (ls *LineStyle) NegativeXOn(ps *PlotStyle) bool {
+        <span class="cov8" title="1">if ls.NegativeX == Default </span>{
+                <span class="cov8" title="1">return ps.NegativeX
+</span>        }
+        <span class="cov8" title="1">return ls.NegativeX == On</span>
+}
 
 // SpacedColor sets the Color to a default spaced color based on index,
 // if it still has the initial OnSurface default.
@@ -51344,6 +51376,14 @@ type PlotStyle struct { //types:add -setters
         // PointsOn determines whether points are plotted by default at the
         // overall Plot level, for elements that plot points (e.g., plots.XY).
         PointsOn DefaultOffOn
+
+        // NegativeX determines whether lines that connect points with a negative
+        // X-axis direction are drawn by default at the overall Plot level, for
+        // elements that plot lines (e.g., plots.XY); otherwise there is a break
+        // in the line. It is off by default, so that repeated series of data
+        // across the X axis are plotted separately. [LineStyle.NegativeX]
+        // overrides it for an element.
+        NegativeX bool
 
         // OutOfRange specifies how to handle out-of-range values, when a
         // range has been set with fixed Min or Max values that exclude some
@@ -52993,7 +53033,7 @@ func (ln *XY) Plot(plt *plot.Plot) {
                                         hasPrev = true
 </span>                                }
                         }
-                        <span class="cov8" title="1">if !hasPrev || (!ln.Style.Line.NegativeX &amp;&amp; ptx &lt; prevX) </span>{
+                        <span class="cov8" title="1">if !hasPrev || (!ln.Style.Line.NegativeXOn(&amp;plt.Style) &amp;&amp; ptx &lt; prevX) </span>{
                                 <span class="cov8" title="1">hasPrev = true
                                 pc.MoveTo(ptx, pty)
 </span>                        } else {
@@ -53485,7 +53525,10 @@ type Style struct { //types:add -setters
         Plotter PlotterName
 
         // Role specifies how a particular column of data should be used,
-        // for [plot.NewTablePlot] [table.Table] driven plots.
+        // for [plot.NewTablePlot] [table.Table] driven plots. Note that
+        // the X role is controlled by the [plot.PlotStyle] XAxis.Column
+        // setting, and the Set X action (in [plotcore.Editor]) is the best
+        // way to change it.
         Role Roles
 
         // Group specifies a group of related data items,
@@ -54090,6 +54133,53 @@ func NewTablePlot(dt *table.Table) (*Plot, error) {
 //         }
 //         plt.NominalX(vals...)
 // }
+
+// SetPlotters sets the [Style.Plotter] type of all the columns of
+// the given table that hold numbers (not strings) to the given type,
+// via a [Styler] added to each, e.g., to switch a whole plot from
+// XY to Bar. The [plotcore.Editor] has its own version that operates
+// on its column styles.
+func SetPlotters(dt *table.Table, ptyp PlotterName) {
+        <span class="cov8" title="1">for _, cl := range dt.Columns.Values </span>{
+                <span class="cov8" title="1">if cl.IsString() </span>{
+                        <span class="cov8" title="1">continue</span>
+                }
+                <span class="cov8" title="1">Styler(cl, func(s *Style) </span>{
+                        <span class="cov8" title="1">s.Plotter = ptyp
+</span>                })
+        }
+}
+
+// SetXAxis sets the column of the given name in the given table to be
+// the X axis of the plot, via [Styler] functions that set its [Style.Role]
+// to [X] and the [XAxisStyle.Column] of the overall plot style to it.
+// Any other column with the X role is changed to the Y role.
+// Returns an error if the column is not found.
+func SetXAxis(dt *table.Table, column string) error {
+        <span class="cov8" title="1">ci := dt.Columns.IndexByKey(column)
+        if ci &lt; 0 </span>{
+                <span class="cov8" title="1">return fmt.Errorf("plot.SetXAxis: column %q not found", column)
+</span>        }
+        <span class="cov8" title="1">for i, cl := range dt.Columns.Values </span>{
+                <span class="cov8" title="1">if i == ci </span>{
+                        <span class="cov8" title="1">continue</span>
+                }
+                <span class="cov8" title="1">st := NewStyle()
+                if sty := GetStylers(cl); sty != nil </span>{
+                        <span class="cov8" title="1">sty.Run(st)
+</span>                }
+                <span class="cov8" title="1">if st.Role == X </span>{
+                        <span class="cov8" title="1">Styler(cl, func(s *Style) </span>{
+                                <span class="cov8" title="1">s.Role = Y
+</span>                        })
+                }
+        }
+        <span class="cov8" title="1">Styler(dt.Columns.Values[ci], func(s *Style) </span>{
+                <span class="cov8" title="1">s.Role = X
+                s.Plot.XAxis.Column = column
+</span>        })
+        <span class="cov8" title="1">return nil</span>
+}
 </pre>
 		
 		<pre class="file" id="file220" style="display: none">// Copyright (c) 2024, Cogent Core. All rights reserved.
@@ -55058,7 +55148,7 @@ var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.Thumbnailer
 
 var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.LegendEntry", IDName: "legend-entry", Doc: "A LegendEntry represents a single line of a legend, it\nhas a name and an icon.", Fields: []types.Field{{Name: "Text", Doc: "text is the text associated with this entry."}, {Name: "Thumbs", Doc: "thumbs is a slice of all of the thumbnails styles"}}})
 
-var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.LineStyle", IDName: "line-style", Doc: "LineStyle has style properties for drawing lines.", Directives: []types.Directive{{Tool: "types", Directive: "add", Args: []string{"-setters"}}}, Fields: []types.Field{{Name: "On", Doc: "On indicates whether to plot lines."}, {Name: "Color", Doc: "Color is the stroke color image specification.\nSetting to nil turns line off."}, {Name: "Width", Doc: "Width is the line width, with a default of 1 Pt (point).\nSetting to 0 turns line off."}, {Name: "Dashes", Doc: "Dashes are the dashes of the stroke. Each pair of values specifies\nthe amount to paint and then the amount to skip."}, {Name: "Fill", Doc: "Fill is the color to fill solid regions, in a plot-specific\nway (e.g., the area below a Line plot, the bar color).\nUse nil to disable filling."}, {Name: "NegativeX", Doc: "NegativeX specifies whether to draw lines that connect points with a negative\nX-axis direction; otherwise there is a break in the line.\ndefault is false, so that repeated series of data across the X axis\nare plotted separately."}, {Name: "Step", Doc: "Step specifies how to step the line between points."}}})
+var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.LineStyle", IDName: "line-style", Doc: "LineStyle has style properties for drawing lines.", Directives: []types.Directive{{Tool: "types", Directive: "add", Args: []string{"-setters"}}}, Fields: []types.Field{{Name: "On", Doc: "On indicates whether to plot lines."}, {Name: "Color", Doc: "Color is the stroke color image specification.\nSetting to nil turns line off."}, {Name: "Width", Doc: "Width is the line width, with a default of 1 Pt (point).\nSetting to 0 turns line off."}, {Name: "Dashes", Doc: "Dashes are the dashes of the stroke. Each pair of values specifies\nthe amount to paint and then the amount to skip."}, {Name: "Fill", Doc: "Fill is the color to fill solid regions, in a plot-specific\nway (e.g., the area below a Line plot, the bar color).\nUse nil to disable filling."}, {Name: "NegativeX", Doc: "NegativeX specifies whether to draw lines that connect points with a negative\nX-axis direction; otherwise there is a break in the line.\nDefault uses the [PlotStyle.NegativeX] of the plot, which is off by default,\nso that repeated series of data across the X axis are plotted separately."}, {Name: "Step", Doc: "Step specifies how to step the line between points."}}})
 
 // SetOn sets the [LineStyle.On]:
 // On indicates whether to plot lines.
@@ -55088,9 +55178,9 @@ func (t *LineStyle) SetFill(v image.Image) *LineStyle { <span class="cov0" title
 // SetNegativeX sets the [LineStyle.NegativeX]:
 // NegativeX specifies whether to draw lines that connect points with a negative
 // X-axis direction; otherwise there is a break in the line.
-// default is false, so that repeated series of data across the X axis
-// are plotted separately.
-func (t *LineStyle) SetNegativeX(v bool) *LineStyle { <span class="cov0" title="0">t.NegativeX = v; return t }</span>
+// Default uses the [PlotStyle.NegativeX] of the plot, which is off by default,
+// so that repeated series of data across the X axis are plotted separately.
+func (t *LineStyle) SetNegativeX(v DefaultOffOn) *LineStyle { <span class="cov0" title="0">t.NegativeX = v; return t }</span>
 
 // SetStep sets the [LineStyle.Step]:
 // Step specifies how to step the line between points.
@@ -55124,7 +55214,7 @@ func (t *XAxisStyle) SetRange(v minmax.Range64) *XAxisStyle { <span class="cov0"
 // Linear, Log, Inverted
 func (t *XAxisStyle) SetScale(v AxisScales) *XAxisStyle { <span class="cov0" title="0">t.Scale = v; return t }</span>
 
-var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.PlotStyle", IDName: "plot-style", Doc: "PlotStyle has overall plot level styling properties.\nSome properties provide defaults for individual elements, which can\nthen be overwritten by element-level properties.", Directives: []types.Directive{{Tool: "types", Directive: "add", Args: []string{"-setters"}}}, Fields: []types.Field{{Name: "Title", Doc: "Title is the overall title of the plot."}, {Name: "TitleStyle", Doc: "TitleStyle is the text styling parameters for the title."}, {Name: "Background", Doc: "Background is the background of the plot.\nThe default is [colors.Scheme.Surface]."}, {Name: "Scale", Doc: "Scale multiplies the plot DPI value, to change the overall scale\nof the rendered plot.  Larger numbers produce larger scaling.\nTypically use larger numbers when generating plots for inclusion in\ndocuments or other cases where the overall plot size will be small."}, {Name: "Legend", Doc: "Legend has the styling properties for the Legend."}, {Name: "Axis", Doc: "Axis has the styling properties for the Axis associated with this Data."}, {Name: "XAxis", Doc: "XAxis has plot-level properties specific to the XAxis."}, {Name: "YAxisLabel", Doc: "YAxisLabel is the optional label to use for the YAxis instead of the default."}, {Name: "SizeAxis", Doc: "SizeAxis has plot-level properties specific to the Size virtual axis."}, {Name: "LinesOn", Doc: "LinesOn determines whether lines are plotted by default at the overall,\nPlot level, for elements that plot lines (e.g., plots.XY)."}, {Name: "LineWidth", Doc: "LineWidth sets the default line width for data plotting lines at the\noverall Plot level."}, {Name: "PointsOn", Doc: "PointsOn determines whether points are plotted by default at the\noverall Plot level, for elements that plot points (e.g., plots.XY)."}, {Name: "OutOfRange", Doc: "OutOfRange specifies how to handle out-of-range values, when a\nrange has been set with fixed Min or Max values that exclude some\ndata points."}, {Name: "PointSize", Doc: "PointSize sets the default point size at the overall Plot level."}, {Name: "LabelSize", Doc: "LabelSize sets the default label text size at the overall Plot level."}, {Name: "BarWidth", Doc: "BarWidth for Bar plot sets the default width of the bars,\nwhich should be less than the Stride (1 typically) to prevent\nbar overlap. Defaults to .8."}, {Name: "ShowErrors", Doc: "ShowErrors can be set to have Plot configuration errors reported.\nThis is particularly important for table-driven plots (e.g., [plotcore.Editor]),\nbut it is not on by default because often there are transitional states\nwith known errors that can lead to false alarms."}}})
+var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.PlotStyle", IDName: "plot-style", Doc: "PlotStyle has overall plot level styling properties.\nSome properties provide defaults for individual elements, which can\nthen be overwritten by element-level properties.", Directives: []types.Directive{{Tool: "types", Directive: "add", Args: []string{"-setters"}}}, Fields: []types.Field{{Name: "Title", Doc: "Title is the overall title of the plot."}, {Name: "TitleStyle", Doc: "TitleStyle is the text styling parameters for the title."}, {Name: "Background", Doc: "Background is the background of the plot.\nThe default is [colors.Scheme.Surface]."}, {Name: "Scale", Doc: "Scale multiplies the plot DPI value, to change the overall scale\nof the rendered plot.  Larger numbers produce larger scaling.\nTypically use larger numbers when generating plots for inclusion in\ndocuments or other cases where the overall plot size will be small."}, {Name: "Legend", Doc: "Legend has the styling properties for the Legend."}, {Name: "Axis", Doc: "Axis has the styling properties for the Axis associated with this Data."}, {Name: "XAxis", Doc: "XAxis has plot-level properties specific to the XAxis."}, {Name: "YAxisLabel", Doc: "YAxisLabel is the optional label to use for the YAxis instead of the default."}, {Name: "SizeAxis", Doc: "SizeAxis has plot-level properties specific to the Size virtual axis."}, {Name: "LinesOn", Doc: "LinesOn determines whether lines are plotted by default at the overall,\nPlot level, for elements that plot lines (e.g., plots.XY)."}, {Name: "LineWidth", Doc: "LineWidth sets the default line width for data plotting lines at the\noverall Plot level."}, {Name: "PointsOn", Doc: "PointsOn determines whether points are plotted by default at the\noverall Plot level, for elements that plot points (e.g., plots.XY)."}, {Name: "NegativeX", Doc: "NegativeX determines whether lines that connect points with a negative\nX-axis direction are drawn by default at the overall Plot level, for\nelements that plot lines (e.g., plots.XY); otherwise there is a break\nin the line. It is off by default, so that repeated series of data\nacross the X axis are plotted separately. [LineStyle.NegativeX]\noverrides it for an element."}, {Name: "OutOfRange", Doc: "OutOfRange specifies how to handle out-of-range values, when a\nrange has been set with fixed Min or Max values that exclude some\ndata points."}, {Name: "PointSize", Doc: "PointSize sets the default point size at the overall Plot level."}, {Name: "LabelSize", Doc: "LabelSize sets the default label text size at the overall Plot level."}, {Name: "BarWidth", Doc: "BarWidth for Bar plot sets the default width of the bars,\nwhich should be less than the Stride (1 typically) to prevent\nbar overlap. Defaults to .8."}, {Name: "ShowErrors", Doc: "ShowErrors can be set to have Plot configuration errors reported.\nThis is particularly important for table-driven plots (e.g., [plotcore.Editor]),\nbut it is not on by default because often there are transitional states\nwith known errors that can lead to false alarms."}}})
 
 // SetTitle sets the [PlotStyle.Title]:
 // Title is the overall title of the plot.
@@ -55180,6 +55270,15 @@ func (t *PlotStyle) SetLineWidth(v units.Value) *PlotStyle { <span class="cov0" 
 // PointsOn determines whether points are plotted by default at the
 // overall Plot level, for elements that plot points (e.g., plots.XY).
 func (t *PlotStyle) SetPointsOn(v DefaultOffOn) *PlotStyle { <span class="cov0" title="0">t.PointsOn = v; return t }</span>
+
+// SetNegativeX sets the [PlotStyle.NegativeX]:
+// NegativeX determines whether lines that connect points with a negative
+// X-axis direction are drawn by default at the overall Plot level, for
+// elements that plot lines (e.g., plots.XY); otherwise there is a break
+// in the line. It is off by default, so that repeated series of data
+// across the X axis are plotted separately. [LineStyle.NegativeX]
+// overrides it for an element.
+func (t *PlotStyle) SetNegativeX(v bool) *PlotStyle { <span class="cov0" title="0">t.NegativeX = v; return t }</span>
 
 // SetOutOfRange sets the [PlotStyle.OutOfRange]:
 // OutOfRange specifies how to handle out-of-range values, when a
@@ -55516,6 +55615,23 @@ type Editor struct { //types:add
         columnsFrame      *core.Frame
         plotWidget        *Plot
         plotStyleModified map[string]bool
+
+        // columns has the style of each column, by name.
+        columns map[string]*editorColumn
+}
+
+// editorColumn has the style of a column in the [Editor],
+// which is applied to the column on top of any of its own stylers.
+type editorColumn struct {
+
+        // style is the style of the column.
+        style *plot.Style
+
+        // mods are the modified fields of style, which are applied.
+        mods map[string]bool
+
+        // isString is whether the column holds strings.
+        isString bool
 }
 
 func (pl *Editor) CopyFieldsFrom(frm tree.Node) {
@@ -55830,11 +55946,24 @@ func (pl *Editor) makeColumns(p *tree.Plan) {
         <span class="cov8" title="1">if pl.table == nil </span>{
                 <span class="cov8" title="1">return
 </span>        }
-        <span class="cov8" title="1">for ci, cl := range pl.table.Columns.Values </span>{
+        <span class="cov8" title="1">if pl.columns == nil </span>{
+                <span class="cov8" title="1">pl.columns = map[string]*editorColumn{}
+</span>        }
+        <span class="cov8" title="1">maps.DeleteFunc(pl.columns, func(name string, ec *editorColumn) bool </span>{
+                <span class="cov8" title="1">return pl.table.Columns.IndexByKey(name) &lt; 0
+</span>        })
+        <span class="cov8" title="1">xcol, nfloat := pl.defaultXColumn()
+        intColorIdx := nfloat // the colors of floats are the same as without ints
+        for ci, cl := range pl.table.Columns.Values </span>{
                 <span class="cov8" title="1">cnm := pl.table.Columns.Keys[ci]
                 tree.AddAt(p, cnm, func(w *core.Frame) </span>{
                         <span class="cov8" title="1">psty := plot.GetStylers(cl)
-                        cst, mods, clr := pl.defaultColumnStyle(cl, &amp;colorIdx, &amp;hasSplit, psty)
+                        cidx := &amp;colorIdx
+                        if !reflectx.KindIsFloat(cl.DataType()) </span>{
+                                <span class="cov8" title="1">cidx = &amp;intColorIdx
+</span>                        }
+                        <span class="cov8" title="1">cst, mods, clr := pl.defaultColumnStyle(cl, cnm == xcol, cidx, &amp;hasSplit, psty)
+                        pl.columns[cnm] = &amp;editorColumn{style: cst, mods: mods, isString: cl.IsString()}
                         isSplit := cst.Role == plot.Split
                         stys := psty
                         stys.Add(func(s *plot.Style) </span>{
@@ -55891,7 +56020,15 @@ func (pl *Editor) makeColumns(p *tree.Plan) {
                         <span class="cov8" title="1">tree.AddChild(w, func(w *core.Button) </span>{
                                 <span class="cov8" title="1">tt := "[Edit all styling options for this column] " + metadata.Doc(cl)
                                 w.SetText(cnm).SetType(core.ButtonAction).SetTooltip(tt)
-                                w.OnClick(func(e events.Event) </span>{
+                                w.AddContextMenu(func(m *core.Scene, pos image.Point) </span>{
+                                        <span class="cov8" title="1">bt := core.NewButton(m).SetText("Set X")
+                                        bt.SetTooltip("Use this column as the X axis of the plot")
+                                        bt.SetEnabled(pl.xAxisColumn() != cnm)
+                                        bt.OnClick(func(e events.Event) </span>{
+                                                <span class="cov8" title="1">pl.SetXAxis(cnm)
+</span>                                        })
+                                })
+                                <span class="cov8" title="1">w.OnClick(func(e events.Event) </span>{
                                         <span class="cov8" title="1">update := func() </span>{
                                                 <span class="cov8" title="1">if core.TheApp.Platform().IsMobile() </span>{
                                                         <span class="cov0" title="0">pl.Update()
@@ -55909,22 +56046,28 @@ func (pl *Editor) makeColumns(p *tree.Plan) {
                                         fm.OnChange(func(e events.Event) </span>{
                                                 <span class="cov8" title="1">update()
 </span>                                        })
-                                        // d.AddTopBar(func(bar *core.Frame) {
-                                        //         core.NewToolbar(bar).Maker(func(p *tree.Plan) {
-                                        //                 tree.Add(p, func(w *core.Button) {
-                                        //                         w.SetText("Set x-axis").OnClick(func(e events.Event) {
-                                        //                                 pl.Options.XAxis = cp.Column
-                                        //                                 update()
-                                        //                         })
-                                        //                 })
-                                        //                 tree.Add(p, func(w *core.Button) {
-                                        //                         w.SetText("Set legend").OnClick(func(e events.Event) {
-                                        //                                 pl.Options.Legend = cp.Column
-                                        //                                 update()
-                                        //                         })
-                                        //                 })
-                                        //         })
-                                        // })
+                                        <span class="cov8" title="1">d.AddTopBar(func(bar *core.Frame) </span>{
+                                                <span class="cov8" title="1">core.NewToolbar(bar).Maker(func(p *tree.Plan) </span>{
+                                                        <span class="cov8" title="1">tree.Add(p, func(w *core.Button) </span>{
+                                                                <span class="cov8" title="1">w.SetText("Set X")
+                                                                w.SetTooltip("Use this column as the X axis of the plot")
+                                                                w.OnClick(func(e events.Event) </span>{
+                                                                        <span class="cov8" title="1">if core.TheApp.Platform().IsMobile() </span>{
+                                                                                <span class="cov0" title="0">pl.SetXAxis(cnm)
+</span>                                                                        } else { // the editor is in another window
+                                                                                <span class="cov8" title="1">pl.AsyncLock()
+                                                                                pl.SetXAxis(cnm)
+                                                                                pl.AsyncUnlock()
+</span>                                                                        }
+                                                                        <span class="cov8" title="1">fm.Update()
+                                                                        w.Update()</span>
+                                                                })
+                                                                <span class="cov8" title="1">w.Updater(func() </span>{
+                                                                        <span class="cov8" title="1">w.SetEnabled(pl.xAxisColumn() != cnm)
+</span>                                                                })
+                                                        })
+                                                })
+                                        })
                                         <span class="cov8" title="1">d.RunWindowDialog(pl)</span>
                                 })
                         })
@@ -55932,9 +56075,121 @@ func (pl *Editor) makeColumns(p *tree.Plan) {
         }
 }
 
+// xAxisColumn returns the name of the column that is the X axis of
+// the plot: the [plot.XAxisStyle.Column] of [Editor.PlotStyle] if set,
+// and otherwise the last column with the X role, as in [plot.NewTablePlot].
+func (pl *Editor) xAxisColumn() string {
+        <span class="cov8" title="1">if xcol := pl.PlotStyle.XAxis.Column; xcol != "" </span>{
+                <span class="cov8" title="1">return xcol
+</span>        }
+        <span class="cov8" title="1">xcol := ""
+        for _, name := range pl.table.Columns.Keys </span>{
+                <span class="cov8" title="1">if ec, ok := pl.columns[name]; ok &amp;&amp; ec.style.Role == plot.X </span>{
+                        <span class="cov8" title="1">xcol = name
+</span>                }
+        }
+        <span class="cov8" title="1">return xcol</span>
+}
+
+// SetPlotType sets the type of plot (the [plot.Style.Plotter]) of all
+// the columns that hold numbers (not strings) to the given type, e.g.,
+// to switch the plot from XY to Bar. See [plot.SetPlotters] for the
+// version for a table.
+func (pl *Editor) SetPlotType(plotType plot.PlotterName) { //types:add
+        <span class="cov8" title="1">isBar := plotType == plots.BarType
+        for _, ec := range pl.columns </span>{
+                <span class="cov8" title="1">if ec.isString </span>{
+                        <span class="cov8" title="1">continue</span>
+                }
+                <span class="cov8" title="1">cst := ec.style
+                cst.Plotter = plotType
+                ec.mods["Plotter"] = true
+                if isBar </span>{ // bars are filled with the color of the column
+                        <span class="cov8" title="1">cst.Line.Fill = cst.Line.Color
+                        ec.mods["Line.Fill"] = true
+</span>                } else <span class="cov8" title="1">if ec.mods["Line.Fill"] </span>{
+                        <span class="cov8" title="1">cst.Line.Fill = nil
+                        ec.mods["Line.Fill"] = false
+</span>                }
+        }
+        <span class="cov8" title="1">pl.UpdatePlot()
+        pl.Update()</span>
+}
+
+// SetXAxis sets the column of the given name to be the X axis of the
+// plot: its role is set to X, and the [plot.XAxisStyle.Column] of
+// [Editor.PlotStyle] is set to it. Any other column with the X role
+// is changed to the Y role, and turned off. See [plot.SetXAxis] for
+// the version for a table.
+func (pl *Editor) SetXAxis(column string) { //types:add
+        <span class="cov8" title="1">xc, ok := pl.columns[column]
+        if !ok </span>{
+                <span class="cov0" title="0">core.ErrorSnackbar(pl, fmt.Errorf("SetXAxis: column %q not found", column))
+                return
+</span>        }
+        <span class="cov8" title="1">for name, ec := range pl.columns </span>{
+                <span class="cov8" title="1">if name != column &amp;&amp; ec.style.Role == plot.X </span>{
+                        <span class="cov8" title="1">ec.style.Role = plot.Y
+                        ec.mods["Role"] = true
+                        ec.style.On = false // as its switch shows; it can be turned on
+                        ec.mods["On"] = true
+</span>                }
+        }
+        <span class="cov8" title="1">xc.style.Role = plot.X
+        xc.mods["Role"] = true
+        pl.PlotStyle.XAxis.Column = column
+        if pl.plotStyleModified == nil </span>{
+                <span class="cov0" title="0">pl.plotStyleModified = map[string]bool{}
+</span>        }
+        <span class="cov8" title="1">pl.plotStyleModified["XAxis.Column"] = true
+        pl.UpdatePlot()
+        pl.Update()</span>
+}
+
+// defaultXColumn returns the name of the column that is the X axis of
+// the plot by default, which is the only column with the X role:
+// the [plot.XAxisStyle.Column] of the plot style if set, and otherwise
+// the last column with the X role set by its stylers, as in
+// [plot.NewTablePlot], and otherwise the last column of integers
+// with no role set. It also returns the number of columns of floats.
+func (pl *Editor) defaultXColumn() (string, int) {
+        <span class="cov8" title="1">xaxis := pl.PlotStyle.XAxis.Column
+        xrole, xint := "", ""
+        nfloat := 0
+        for ci, cl := range pl.table.Columns.Values </span>{
+                <span class="cov8" title="1">cnm := pl.table.Columns.Keys[ci]
+                st := plot.NewStyle()
+                if sty := plot.GetStylers(cl); sty != nil </span>{
+                        <span class="cov8" title="1">sty.Run(st)
+</span>                }
+                <span class="cov8" title="1">if xaxis == "" </span>{
+                        <span class="cov8" title="1">xaxis = st.Plot.XAxis.Column
+</span>                }
+                <span class="cov8" title="1">isfloat := reflectx.KindIsFloat(cl.DataType())
+                if isfloat </span>{
+                        <span class="cov8" title="1">nfloat++
+</span>                }
+                <span class="cov8" title="1">switch </span>{
+                case st.Role == plot.X:
+                        <span class="cov8" title="1">xrole = cnm</span>
+                case st.Role == plot.NoRole &amp;&amp; !isfloat &amp;&amp; !cl.IsString():
+                        <span class="cov8" title="1">xint = cnm</span>
+                }
+        }
+        <span class="cov8" title="1">switch </span>{
+        case xaxis != "" &amp;&amp; pl.table.Columns.IndexByKey(xaxis) &gt;= 0:
+                <span class="cov8" title="1">return xaxis, nfloat</span>
+        case xrole != "":
+                <span class="cov8" title="1">return xrole, nfloat</span>
+        }
+        <span class="cov8" title="1">return xint, nfloat</span>
+}
+
 // defaultColumnStyle initializes the column style with any existing stylers
 // plus additional general defaults, returning the initially modified field names.
-func (pl *Editor) defaultColumnStyle(cl tensor.Values, colorIdx *int, hasSplit *bool, psty plot.Stylers) (*plot.Style, map[string]bool, image.Image) {
+// isX is whether the column is the X axis of the plot: only that column has
+// the X role, and other columns of numbers have the Y role.
+func (pl *Editor) defaultColumnStyle(cl tensor.Values, isX bool, colorIdx *int, hasSplit *bool, psty plot.Stylers) (*plot.Style, map[string]bool, image.Image) {
         <span class="cov8" title="1">cst := &amp;plot.Style{}
         cst.Defaults()
         if psty != nil </span>{
@@ -55944,29 +56199,32 @@ func (pl *Editor) defaultColumnStyle(cl tensor.Values, colorIdx *int, hasSplit *
                 <span class="cov8" title="1">*hasSplit = true
 </span>        }
         <span class="cov8" title="1">mods := map[string]bool{}
-        isfloat := reflectx.KindIsFloat(cl.DataType())
+        isString := cl.IsString()
         if cst.Plotter == "" </span>{
-                <span class="cov8" title="1">if isfloat </span>{
-                        <span class="cov8" title="1">cst.Plotter = plot.PlotterName(plots.XYType)
-                        mods["Plotter"] = true
-</span>                } else <span class="cov8" title="1">if cl.IsString() </span>{
+                <span class="cov8" title="1">if isString </span>{
                         <span class="cov8" title="1">cst.Plotter = plot.PlotterName(plots.LabelsType)
-                        mods["Plotter"] = true
+</span>                } else {
+                        <span class="cov8" title="1">cst.Plotter = plot.PlotterName(plots.XYType)
 </span>                }
+                <span class="cov8" title="1">mods["Plotter"] = true</span>
         }
-        <span class="cov8" title="1">if cst.Role == plot.NoRole </span>{
+        <span class="cov8" title="1">switch </span>{
+        case isX:
+                <span class="cov8" title="1">if cst.Role != plot.X </span>{
+                        <span class="cov8" title="1">cst.Role = plot.X
+                        mods["Role"] = true
+</span>                }
+        case cst.Role == plot.NoRole || cst.Role == plot.X:
                 <span class="cov8" title="1">mods["Role"] = true
-                if isfloat </span>{
-                        <span class="cov8" title="1">cst.Role = plot.Y
-</span>                } else <span class="cov8" title="1">if cl.IsString() </span>{
+                if isString </span>{
                         <span class="cov8" title="1">cst.Role = plot.Label
 </span>                } else {
-                        <span class="cov8" title="1">cst.Role = plot.X
+                        <span class="cov8" title="1">cst.Role = plot.Y
 </span>                }
         }
         <span class="cov8" title="1">clr := cst.Line.Color
         if clr == colors.Scheme.OnSurface </span>{
-                <span class="cov8" title="1">if cst.Role == plot.Y &amp;&amp; isfloat </span>{
+                <span class="cov8" title="1">if cst.Role == plot.Y &amp;&amp; !isString </span>{
                         <span class="cov8" title="1">clr = colors.Uniform(colors.Spaced(*colorIdx))
                         (*colorIdx)++
                         if !*hasSplit </span>{
@@ -56022,7 +56280,7 @@ func modFields(mods map[string]bool) []string {
         rf := make([]string, 0, len(fns))
         for _, f := range fns </span>{
                 <span class="cov8" title="1">if !mods[f] </span>{
-                        <span class="cov0" title="0">continue</span>
+                        <span class="cov8" title="1">continue</span>
                 }
                 <span class="cov8" title="1">fc := strings.ReplaceAll(f, " • ", ".")
                 rf = append(rf, fc)</span>
@@ -56073,6 +56331,10 @@ func (pl *Editor) MakeToolbar(p *tree.Plan) {
                                 <span class="cov8" title="1">d.RunWindowDialog(pl)</span>
                         })
         })
+        <span class="cov8" title="1">tree.Add(p, func(w *core.FuncButton) </span>{
+                <span class="cov8" title="1">w.SetFunc(pl.SetPlotType).SetText("Type").SetIcon(icons.BarChart)
+                w.SetTooltip("Set the type of plot of all the columns that hold numbers, e.g., XY or Bar")
+</span>        })
         <span class="cov8" title="1">tree.Add(p, func(w *core.Button) </span>{
                 <span class="cov8" title="1">w.SetText("Table").SetIcon(icons.Edit).
                         SetTooltip("open a Table window of the data").
@@ -56313,7 +56575,7 @@ import (
         "cogentcore.org/lab/plot"
 )
 
-var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plotcore.Editor", IDName: "editor", Doc: "Editor is a widget that provides an interactive 2D plot\nof selected columns of tabular data, represented by a [table.Table] into\na [table.Table]. Other types of tabular data can be converted into this format.\nThe user can change various options for the plot and also modify the underlying data.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Methods: []types.Method{{Name: "SaveSVG", Doc: "SaveSVG saves the plot to an SVG file.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"fname"}}, {Name: "SavePDF", Doc: "SavePDF saves the plot to a PDF file.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"fname"}}, {Name: "SaveImage", Doc: "SaveImage saves the current plot as an image (e.g., png).", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"fname"}}, {Name: "SaveCSV", Doc: "SaveCSV saves the Table data to a csv (comma-separated values) file with headers (any delim)", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"fname", "delim"}}, {Name: "SaveAll", Doc: "SaveAll saves the current plot to a png, svg, and the data to a tsv -- full save\nAny extension is removed and appropriate extensions are added", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"fname"}}, {Name: "OpenCSV", Doc: "OpenCSV opens the Table data from a csv (comma-separated values) file (or any delim)", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"filename", "delim"}}, {Name: "setColumnsByName", Doc: "setColumnsByName turns columns on or off if their name contains\nthe given string.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"nameContains", "on"}}}, Embeds: []types.Field{{Name: "Frame"}}, Fields: []types.Field{{Name: "table", Doc: "table is the table of data being plotted."}, {Name: "PlotStyle", Doc: "PlotStyle has the overall plot style parameters."}, {Name: "plot", Doc: "plot is the plot object."}, {Name: "svgFile", Doc: "current svg file"}, {Name: "dataFile", Doc: "current csv data file"}, {Name: "inPlot", Doc: "currently doing a plot"}, {Name: "columnsFrame"}, {Name: "plotWidget"}, {Name: "plotStyleModified"}}})
+var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plotcore.Editor", IDName: "editor", Doc: "Editor is a widget that provides an interactive 2D plot\nof selected columns of tabular data, represented by a [table.Table] into\na [table.Table]. Other types of tabular data can be converted into this format.\nThe user can change various options for the plot and also modify the underlying data.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Methods: []types.Method{{Name: "SaveSVG", Doc: "SaveSVG saves the plot to an SVG file.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"fname"}}, {Name: "SavePDF", Doc: "SavePDF saves the plot to a PDF file.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"fname"}}, {Name: "SaveImage", Doc: "SaveImage saves the current plot as an image (e.g., png).", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"fname"}}, {Name: "SaveCSV", Doc: "SaveCSV saves the Table data to a csv (comma-separated values) file with headers (any delim)", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"fname", "delim"}}, {Name: "SaveAll", Doc: "SaveAll saves the current plot to a png, svg, and the data to a tsv -- full save\nAny extension is removed and appropriate extensions are added", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"fname"}}, {Name: "OpenCSV", Doc: "OpenCSV opens the Table data from a csv (comma-separated values) file (or any delim)", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"filename", "delim"}}, {Name: "setColumnsByName", Doc: "setColumnsByName turns columns on or off if their name contains\nthe given string.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"nameContains", "on"}}, {Name: "SetPlotType", Doc: "SetPlotType sets the type of plot (the [plot.Style.Plotter]) of all\nthe columns that hold numbers (not strings) to the given type, e.g.,\nto switch the plot from XY to Bar. See [plot.SetPlotters] for the\nversion for a table.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"plotType"}}, {Name: "SetXAxis", Doc: "SetXAxis sets the column of the given name to be the X axis of the\nplot: its role is set to X, and the [plot.XAxisStyle.Column] of\n[Editor.PlotStyle] is set to it. Any other column with the X role\nis changed to the Y role. See [plot.SetXAxis] for the version for\na table.", Directives: []types.Directive{{Tool: "types", Directive: "add"}}, Args: []string{"column"}}}, Embeds: []types.Field{{Name: "Frame"}}, Fields: []types.Field{{Name: "table", Doc: "table is the table of data being plotted."}, {Name: "PlotStyle", Doc: "PlotStyle has the overall plot style parameters."}, {Name: "plot", Doc: "plot is the plot object."}, {Name: "svgFile", Doc: "current svg file"}, {Name: "dataFile", Doc: "current csv data file"}, {Name: "inPlot", Doc: "currently doing a plot"}, {Name: "columnsFrame"}, {Name: "plotWidget"}, {Name: "plotStyleModified"}, {Name: "columns", Doc: "columns has the style of each column, by name."}}})
 
 // NewEditor returns a new [Editor] with the given optional parent:
 // Editor is a widget that provides an interactive 2D plot
