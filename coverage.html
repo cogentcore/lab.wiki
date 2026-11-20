@@ -131,7 +131,7 @@
 				
 				<option value="file37">cogentcore.org/lab/goal/exec.go (53.3%)</option>
 				
-				<option value="file38">cogentcore.org/lab/goal/goal.go (85.2%)</option>
+				<option value="file38">cogentcore.org/lab/goal/goal.go (86.6%)</option>
 				
 				<option value="file39">cogentcore.org/lab/goal/goalfmt/goalfmt.go (85.9%)</option>
 				
@@ -649,7 +649,7 @@
 				
 				<option value="file296">cogentcore.org/lab/tensorfs/copy.go (100.0%)</option>
 				
-				<option value="file297">cogentcore.org/lab/tensorfs/dir.go (97.5%)</option>
+				<option value="file297">cogentcore.org/lab/tensorfs/dir.go (97.2%)</option>
 				
 				<option value="file298">cogentcore.org/lab/tensorfs/file.go (95.7%)</option>
 				
@@ -8773,7 +8773,7 @@ func (gl *Goal) DeleteAllJobs() {
         defer gl.jobsMu.Unlock()
         n := len(gl.Jobs)
         for i := n - 1; i &gt;= 0; i-- </span>{
-                <span class="cov0" title="0">jb := gl.Jobs.Pop()
+                <span class="cov8" title="1">jb := gl.Jobs.Pop()
                 jb.PopToStart()
 </span>        }
         <span class="cov8" title="1">if gl.pipeIn != nil </span>{
@@ -74182,6 +74182,42 @@ func (dir *Node) Add(it *Node) error {
                 <span class="cov8" title="1">return fs.ErrExist
 </span>        }
         <span class="cov8" title="1">it.Parent = dir
+        return nil</span>
+}
+
+// Delete deletes the nodes with the given names from this directory.
+// It returns an error if this node is not a directory, or an
+// [fs.ErrNotExist] error for any names not found (the others are
+// still deleted). See [Node.DeleteAll] to delete all the nodes.
+func (dir *Node) Delete(names ...string) error {
+        <span class="cov8" title="1">if err := dir.mustDir("Delete", strings.Join(names, ",")); err != nil </span>{
+                <span class="cov8" title="1">return err
+</span>        }
+        <span class="cov8" title="1">var errs []error
+        for _, name := range names </span>{
+                <span class="cov8" title="1">nd, ok := dir.nodes.AtTry(name)
+                if !ok </span>{
+                        <span class="cov8" title="1">errs = append(errs, fmt.Errorf("tensorfs Delete %q in %q: %w", name, dir.Path(), fs.ErrNotExist))
+                        continue</span>
+                }
+                <span class="cov8" title="1">dir.nodes.DeleteByKey(name)
+                nd.Parent = nil</span>
+        }
+        <span class="cov8" title="1">dir.DirTable = nil
+        return errors.Join(errs...)</span>
+}
+
+// DeleteAll deletes all the nodes in this directory, leaving it empty.
+// It returns an error if this node is not a directory.
+func (dir *Node) DeleteAll() error {
+        <span class="cov8" title="1">if err := dir.mustDir("DeleteAll", ""); err != nil </span>{
+                <span class="cov0" title="0">return err
+</span>        }
+        <span class="cov8" title="1">for _, nd := range dir.nodes.Values </span>{
+                <span class="cov8" title="1">nd.Parent = nil
+</span>        }
+        <span class="cov8" title="1">dir.nodes.Reset()
+        dir.DirTable = nil
         return nil</span>
 }
 </pre>
