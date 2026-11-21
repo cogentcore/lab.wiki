@@ -6197,22 +6197,22 @@ func main() {
                 })
         })
 
-        <span class="cov0" title="0">ctx.ElementHandlers["physics-balls"] = func(ctx *htmlcore.Context) bool </span>{
-                <span class="cov0" title="0">balls.Config(ctx.BlockParent)
+        <span class="cov0" title="0">ctx.AddElementHandler("physics-balls", func(ctx *htmlcore.Context) bool </span>{
+                <span class="cov0" title="0">balls.Config(ctx.BlockParent())
                 return true
-</span>        }
+</span>        })
 
-        <span class="cov0" title="0">ctx.ElementHandlers["physics-collide"] = func(ctx *htmlcore.Context) bool </span>{
-                <span class="cov0" title="0">collide.Config(ctx.BlockParent)
+        <span class="cov0" title="0">ctx.AddElementHandler("physics-collide", func(ctx *htmlcore.Context) bool </span>{
+                <span class="cov0" title="0">collide.Config(ctx.BlockParent())
                 return true
-</span>        }
+</span>        })
 
-        <span class="cov0" title="0">ctx.ElementHandlers["physics-virtroom"] = func(ctx *htmlcore.Context) bool </span>{
+        <span class="cov0" title="0">ctx.AddElementHandler("physics-virtroom", func(ctx *htmlcore.Context) bool </span>{
                 <span class="cov0" title="0">ev := &amp;virtroom.Env{}
                 ev.Defaults()
-                ev.ConfigGUI(ctx.BlockParent)
+                ev.ConfigGUI(ctx.BlockParent())
                 return true
-</span>        }
+</span>        })
 
         <span class="cov0" title="0">b.RunMainWindow()</span>
 }
