@@ -32976,7 +32976,7 @@ func Rank(a tensor.Tensor) *tensor.Int {
         <span class="cov8" title="1">_, s, _ := SVDFactors(a)
         rank := 0
         if s.Len() &gt; 0 </span>{
-                <span class="cov8" title="1">tol := s.Values[0] * float64(max(a.DimSize(0), a.DimSize(1))) * 0x1p-52
+                <span class="cov8" title="1">tol := s.Values[0] * float64(max(a.DimSize(0), a.DimSize(1))) * 2.220446049250313e-16 // the float64 epsilon, 2^-52
                 for _, v := range s.Values </span>{
                         <span class="cov8" title="1">if v &gt; tol </span>{
                                 <span class="cov8" title="1">rank++
