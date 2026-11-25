@@ -477,13 +477,13 @@
 				
 				<option value="file210">cogentcore.org/lab/plot/statsplot/meanerror.go (91.7%)</option>
 				
-				<option value="file211">cogentcore.org/lab/plot/statsplot/statsplot.go (94.7%)</option>
+				<option value="file211">cogentcore.org/lab/plot/statsplot/statsplot.go (94.9%)</option>
 				
 				<option value="file212">cogentcore.org/lab/plot/statsplot/typegen.go (0.0%)</option>
 				
 				<option value="file213">cogentcore.org/lab/plot/style.go (100.0%)</option>
 				
-				<option value="file214">cogentcore.org/lab/plot/table.go (88.6%)</option>
+				<option value="file214">cogentcore.org/lab/plot/table.go (88.8%)</option>
 				
 				<option value="file215">cogentcore.org/lab/plot/text.go (93.3%)</option>
 				
@@ -497,7 +497,7 @@
 				
 				<option value="file220">cogentcore.org/lab/plotcore/cluster.go (100.0%)</option>
 				
-				<option value="file221">cogentcore.org/lab/plotcore/editor.go (93.9%)</option>
+				<option value="file221">cogentcore.org/lab/plotcore/editor.go (94.0%)</option>
 				
 				<option value="file222">cogentcore.org/lab/plotcore/plot.go (94.4%)</option>
 				
@@ -46561,6 +46561,12 @@ const (
         // Color sets the colors of points etc., via the color map of the
         // [ColorAxis] of the plot, which is shown in a color bar.
         Color
+
+        // Title is a special role for table-based plots: the value of this
+        // (string) column in the last row of the table is the title of the plot,
+        // unless the Plot style sets one. This allows the title to come from the
+        // data, e.g., the name of the current trial of a simulation.
+        Title
 )
 
 // CheckFloats returns an error if any of the arguments are Infinity.
@@ -47380,16 +47386,16 @@ func (i *AxisScales) UnmarshalText(text []byte) error {
         <span class="cov8" title="1">return enums.UnmarshalText(i, text, "AxisScales")
 </span>}
 
-var _RolesValues = []Roles{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
+var _RolesValues = []Roles{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}
 
 // RolesN is the highest valid value for type Roles, plus one.
-const RolesN Roles = 13
+const RolesN Roles = 14
 
-var _RolesValueMap = map[string]Roles{`NoRole`: 0, `X`: 1, `Y`: 2, `Z`: 3, `U`: 4, `V`: 5, `W`: 6, `Low`: 7, `High`: 8, `Size`: 9, `Label`: 10, `Split`: 11, `Color`: 12}
+var _RolesValueMap = map[string]Roles{`NoRole`: 0, `X`: 1, `Y`: 2, `Z`: 3, `U`: 4, `V`: 5, `W`: 6, `Low`: 7, `High`: 8, `Size`: 9, `Label`: 10, `Split`: 11, `Color`: 12, `Title`: 13}
 
-var _RolesDescMap = map[Roles]string{0: `NoRole is the default no-role specified case.`, 1: `X axis`, 2: `Y axis`, 3: `Z axis`, 4: `U is the X component of a vector or first quartile in Box plot, etc.`, 5: `V is the Y component of a vector or third quartile in a Box plot, etc.`, 6: `W is the Z component of a vector`, 7: `Low is a lower error bar or region.`, 8: `High is an upper error bar or region.`, 9: `Size controls the size of points etc.`, 10: `Label renders a label, typically from string data, but can also be used for values.`, 11: `Split is a special role for table-based plots. The unique values of this data are used to split the other plot data into groups, with each group added to the legend. A different default color will be used for each such group.`, 12: `Color sets the colors of points etc., via the color map of the [ColorAxis] of the plot, which is shown in a color bar.`}
+var _RolesDescMap = map[Roles]string{0: `NoRole is the default no-role specified case.`, 1: `X axis`, 2: `Y axis`, 3: `Z axis`, 4: `U is the X component of a vector or first quartile in Box plot, etc.`, 5: `V is the Y component of a vector or third quartile in a Box plot, etc.`, 6: `W is the Z component of a vector`, 7: `Low is a lower error bar or region.`, 8: `High is an upper error bar or region.`, 9: `Size controls the size of points etc.`, 10: `Label renders a label, typically from string data, but can also be used for values.`, 11: `Split is a special role for table-based plots. The unique values of this data are used to split the other plot data into groups, with each group added to the legend. A different default color will be used for each such group.`, 12: `Color sets the colors of points etc., via the color map of the [ColorAxis] of the plot, which is shown in a color bar.`, 13: `Title is a special role for table-based plots: the value of this (string) column in the last row of the table is the title of the plot, unless the Plot style sets one. This allows the title to come from the data, e.g., the name of the current trial of a simulation.`}
 
-var _RolesMap = map[Roles]string{0: `NoRole`, 1: `X`, 2: `Y`, 3: `Z`, 4: `U`, 5: `V`, 6: `W`, 7: `Low`, 8: `High`, 9: `Size`, 10: `Label`, 11: `Split`, 12: `Color`}
+var _RolesMap = map[Roles]string{0: `NoRole`, 1: `X`, 2: `Y`, 3: `Z`, 4: `U`, 5: `V`, 6: `W`, 7: `Low`, 8: `High`, 9: `Size`, 10: `Label`, 11: `Split`, 12: `Color`, 13: `Title`}
 
 // String returns the string representation of this Roles value.
 func (i Roles) String() string { <span class="cov8" title="1">return enums.String(i, _RolesMap) }</span>
@@ -53869,6 +53875,7 @@ import (
         "strconv"
         "strings"
 
+        "cogentcore.org/core/base/errors"
         "cogentcore.org/core/colors"
         "cogentcore.org/lab/plot"
         "cogentcore.org/lab/table"
@@ -54061,26 +54068,38 @@ func newBuilder(dir *tensorfs.Node, name string, rows int) *builder {
 
 // floats adds a column of numbers, all NaN, with the given stylers.
 func (b *builder) floats(name string, st ...func(s *plot.Style)) *tensor.Float64 {
-        <span class="cov8" title="1">tsr := tensorfs.Value[float64](b.dir, name, b.rows)
-        tsr.SetShapeSizes(b.rows) // if it exists already
+        <span class="cov8" title="1">tsr := builderValue[float64, *tensor.Float64](b.dir, name, b.rows)
         for i := range b.rows </span>{
                 <span class="cov8" title="1">tsr.SetFloat1D(nan, i)
 </span>        }
         <span class="cov8" title="1">plot.SetStyler(tsr, st...)
         b.dt.AddColumn(name, tsr)
-        return tsr.(*tensor.Float64)</span>
+        return tsr</span>
 }
 
 // strings adds a column of strings, with the given stylers.
 func (b *builder) strings(name string, st ...func(s *plot.Style)) *tensor.String {
-        <span class="cov8" title="1">tsr := tensorfs.Value[string](b.dir, name, b.rows)
-        tsr.SetShapeSizes(b.rows)
+        <span class="cov8" title="1">tsr := builderValue[string, *tensor.String](b.dir, name, b.rows)
         for i := range b.rows </span>{
                 <span class="cov8" title="1">tsr.SetString1D("", i)
 </span>        }
         <span class="cov8" title="1">plot.SetStyler(tsr, st...)
         b.dt.AddColumn(name, tsr)
-        return tsr.(*tensor.String)</span>
+        return tsr</span>
+}
+
+// builderValue returns the value of the given name in dir, of type V with
+// values of type T and the given number of rows: an existing one of that
+// type is reused, and one of another type (e.g., the strings of a category
+// column of an earlier plot, where this plot has numbers) is replaced.
+func builderValue[T tensor.DataTypes, V tensor.Values](dir *tensorfs.Node, name string, rows int) V {
+        <span class="cov8" title="1">tsr, ok := tensorfs.Value[T](dir, name, rows).(V)
+        if !ok </span>{
+                <span class="cov8" title="1">errors.Log(dir.Delete(name))
+                tsr = tensorfs.Value[T](dir, name, rows).(V)
+</span>        }
+        <span class="cov8" title="1">tsr.SetShapeSizes(rows) // if it exists already
+        return tsr</span>
 }
 
 // categoryColumn adds the column of the category labels,
@@ -54598,6 +54617,7 @@ func NewTablePlot(dt *table.Table) (*Plot, error) {
         <span class="cov8" title="1">csty := make([]*Style, nc)
         gps := make(map[string][]int, nc)
         xi := -1 // get the _last_ role = X column -- most specific counter
+        ti := -1 // the first column with the Title role
         var errs []error
         var pstySt Style // overall PlotStyle accumulator
         pstySt.Defaults()
@@ -54613,6 +54633,9 @@ func NewTablePlot(dt *table.Table) (*Plot, error) {
                 gps[st.Group] = append(gps[st.Group], ci)
                 if st.Role == X </span>{
                         <span class="cov8" title="1">xi = ci
+</span>                }
+                <span class="cov8" title="1">if st.Role == Title &amp;&amp; ti &lt; 0 </span>{
+                        <span class="cov8" title="1">ti = ci
 </span>                }
         }
         <span class="cov8" title="1">psty := pstySt.Plot
@@ -54654,7 +54677,7 @@ func NewTablePlot(dt *table.Table) (*Plot, error) {
                 <span class="cov8" title="1">cl := dt.ColumnByIndex(ci)
                 cnm := dt.Columns.Keys[ci]
                 st := csty[ci]
-                if !st.On || st.Role == X </span>{
+                if !st.On || st.Role == X || st.Role == Title </span>{
                         <span class="cov8" title="1">continue</span>
                 }
                 <span class="cov8" title="1">if st.Role == Split </span>{
@@ -54773,7 +54796,10 @@ func NewTablePlot(dt *table.Table) (*Plot, error) {
 </span>        }
 
         <span class="cov8" title="1">plt := New()
-</span>
+        if ti &gt;= 0 &amp;&amp; dt.NumRows() &gt; 0 </span>{ // a Plot.Title style overrides it
+                <span class="cov8" title="1">plt.Title.Text = dt.ColumnByIndex(ti).StringRow(dt.NumRows()-1, 0)
+</span>        }
+
         // do splits here, make a new list of ptrs
         <span class="cov8" title="1">if split != nil </span>{
                 <span class="cov8" title="1">spnm := metadata.Name(split)
@@ -56029,7 +56055,7 @@ func (t *ColorAxisStyle) SetLabel(v string) *ColorAxisStyle { <span class="cov0"
 // Width is the width of the color bar, 16dp by default.
 func (t *ColorAxisStyle) SetWidth(v units.Value) *ColorAxisStyle { <span class="cov0" title="0">t.Width = v; return t }</span>
 
-var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.ColorAxis", IDName: "color-axis", Doc: "ColorAxis maps the values of the Color data role to colors, using the\n[ColorAxisStyle] of the plot. Plotters that use colors call [ColorAxis.AddRange]\nin their UpdateRange method, and [ColorAxis.Color] to get the color of a value.\nThis is the \"internal\" data structure and should not be used for styling.", Fields: []types.Field{{Name: "Range", Doc: "Range has the Min, Max range of values for the axis (in raw data units)."}, {Name: "Style", Doc: "Style has the style parameters, copied from the [PlotStyle]."}, {Name: "Scale", Doc: "Scale transforms a value given in the data coordinate system\nto the normalized coordinate system of the axis."}, {Name: "Map", Doc: "Map is the color map, from the Style."}, {Name: "Used", Doc: "Used is set when any plotter uses colors, by [ColorAxis.AddRange]."}}})
+var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.ColorAxis", IDName: "color-axis", Doc: "ColorAxis maps the values of the Color data role to colors, using the\n[ColorAxisStyle] of the plot. Plotters that use colors call [ColorAxis.AddRange]\nin their UpdateRange method, and [ColorAxis.Color] to get the color of a value.\nThis is the \"internal\" data structure and should not be used for styling.", Fields: []types.Field{{Name: "Range", Doc: "Range has the Min, Max range of values for the axis (in raw data units)."}, {Name: "Style", Doc: "Style has the style parameters, copied from the [PlotStyle]."}, {Name: "Scale", Doc: "Scale transforms a value given in the data coordinate system\nto the normalized coordinate system of the axis."}, {Name: "Map", Doc: "Map is the color map, from the Style."}, {Name: "Used", Doc: "Used is set when any plotter uses colors, by [ColorAxis.AddRange]."}, {Name: "Steps", Doc: "Steps are the bounds of discrete steps of colors, in increasing order,\nif a plotter uses them (e.g., the levels of a filled contour plot),\nset with [ColorAxis.SetSteps]. The color bar then shows a block of the\ncolor of the middle of each step, with ticks at the labeled bounds,\ninstead of a continuous range of colors."}}})
 
 var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.colorBar", IDName: "color-bar", Doc: "colorBar has the layout info for drawing the color bar.", Fields: []types.Field{{Name: "ticks"}, {Name: "width", Doc: "width is the total width of the bar, ticks, labels, and padding."}, {Name: "label"}, {Name: "tick"}}})
 
@@ -56442,7 +56468,9 @@ var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.DefaultOffO
 
 var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.OutOfRange", IDName: "out-of-range", Doc: "OutOfRange specifies how to plot out-of-range values."})
 
-var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.pitem", IDName: "pitem", Fields: []types.Field{{Name: "ptyp"}, {Name: "pt"}, {Name: "data"}, {Name: "lbl"}, {Name: "ci"}, {Name: "clr"}}})
+var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.pitem", IDName: "pitem", Fields: []types.Field{{Name: "ptyp"}, {Name: "pt"}, {Name: "data"}, {Name: "lbl"}, {Name: "ci"}, {Name: "clr"}, {Name: "main", Doc: "main is the first plotter of the group of a secondary plotter,\nwhose color it shares."}}})
+
+var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.mainGroup", IDName: "main-group", Doc: "the colors of the main plotters in each split group,\nwhich their secondary plotters share", Fields: []types.Field{{Name: "main"}, {Name: "gp"}}})
 
 var _ = types.AddType(&amp;types.Type{Name: "cogentcore.org/lab/plot.TextStyle", IDName: "text-style", Doc: "TextStyle specifies styling parameters for Text elements.", Directives: []types.Directive{{Tool: "types", Directive: "add", Args: []string{"-setters"}}}, Fields: []types.Field{{Name: "Size", Doc: "Size of font to render. Default is 16dp"}, {Name: "Family", Doc: "Family name for font (inherited): ordered list of comma-separated names\nfrom more general to more specific to use. Use split on, to parse."}, {Name: "Color", Doc: "Color of text."}, {Name: "Align", Doc: "Align specifies how to align text along the relevant\ndimension for the text element."}, {Name: "Padding", Doc: "Padding is used in a case-dependent manner to add\nspace around text elements."}, {Name: "Rotation", Doc: "Rotation of the text, in degrees."}, {Name: "Offset", Doc: "Offset is added directly to the final label location."}}})
 
@@ -57274,19 +57302,26 @@ func (pl *Editor) plotStyleFromTable() {
         tst := &amp;plot.Style{}
         tst.Defaults()
         tst.Plot.Defaults()
+        titleRole := false // a column with the Title role sets the title
         for _, cl := range pl.table.Columns.Values </span>{
                 <span class="cov8" title="1">stl := plot.GetStylers(cl)
                 if stl == nil </span>{
                         <span class="cov8" title="1">continue</span>
                 }
-                <span class="cov8" title="1">stl.Run(tst)</span>
+                <span class="cov8" title="1">stl.Run(tst)
+                cst := &amp;plot.Style{}
+                cst.Defaults()
+                stl.Run(cst)
+                if cst.Role == plot.Title </span>{
+                        <span class="cov8" title="1">titleRole = true
+</span>                }
         }
         <span class="cov8" title="1">*pst = tst.Plot
         if pst.PointsOn == plot.Default </span>{
                 <span class="cov8" title="1">pst.PointsOn = plot.Off
                 mods["PointsOn"] = true
 </span>        }
-        <span class="cov8" title="1">if pst.Title == "" </span>{
+        <span class="cov8" title="1">if pst.Title == "" &amp;&amp; !titleRole </span>{
                 <span class="cov8" title="1">pst.Title = metadata.Name(pl.table)
                 if pst.Title != "" </span>{
                         <span class="cov8" title="1">mods["Title"] = true
