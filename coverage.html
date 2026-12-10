@@ -133,7 +133,7 @@
 				
 				<option value="file38">cogentcore.org/lab/goal/exec.go (58.8%)</option>
 				
-				<option value="file39">cogentcore.org/lab/goal/goal.go (85.2%)</option>
+				<option value="file39">cogentcore.org/lab/goal/goal.go (86.6%)</option>
 				
 				<option value="file40">cogentcore.org/lab/goal/goalfmt/goalfmt.go (85.9%)</option>
 				
@@ -9362,7 +9362,7 @@ func (gl *Goal) DeleteAllJobs() {
         defer gl.jobsMu.Unlock()
         n := len(gl.Jobs)
         for i := n - 1; i &gt;= 0; i-- </span>{
-                <span class="cov0" title="0">jb := gl.Jobs.Pop()
+                <span class="cov8" title="1">jb := gl.Jobs.Pop()
                 jb.PopToStart()
 </span>        }
         <span class="cov8" title="1">if gl.pipeIn != nil </span>{
@@ -43424,7 +43424,7 @@ import (
         "image"
         "math/rand/v2"
 
-        "cogentcore.org/core/base/iox/imagex"
+        "cogentcore.org/core/base/imagex"
         "cogentcore.org/core/colors"
         "cogentcore.org/core/colors/colormap"
         "cogentcore.org/core/core"
@@ -50007,7 +50007,7 @@ import (
         "image"
         "os"
 
-        "cogentcore.org/core/base/iox/imagex"
+        "cogentcore.org/core/base/imagex"
         "cogentcore.org/core/math32"
         "cogentcore.org/core/paint"
         "cogentcore.org/core/styles"
